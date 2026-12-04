@@ -18,8 +18,11 @@ $fail = function ( string $message ) {
 };
 
 $table = $wpdb->prefix . 'metzler_webshield_findings';
-$recorded = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table" );
+// File integrity alerts stay on the site, only the scanner's findings are sent
+$recorded = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table WHERE source != 'fim'" );
+$fim_recorded = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table WHERE source = 'fim'" );
 if ( $recorded === 0 ) $fail( 'No findings recorded, nothing to send.' );
+if ( $fim_recorded === 0 ) $fail( 'No file integrity alert recorded, the scan planted a new file.' );
 
 Metzler_Webshield_Findings::sync();
 if ( count( $requests ) !== 1 ) $fail( 'Expected one request, got ' . count( $requests ) . '.' );
@@ -40,8 +43,9 @@ foreach ( $events as $event ) {
     if ( $event['event'] !== 'found' || $event['rel_path'][0] === '/' || ! preg_match( '/^[a-f0-9]{64}$/', $event['sha256'] ) || $event['detection'] === '' ) {
         $fail( 'Malformed event: ' . wp_json_encode( $event ) );
     }
+    if ( $event['source'] === 'fim' ) $fail( 'A file integrity alert was sent: ' . $event['rel_path'] );
 }
-echo 'sent: ' . count( $events ) . " findings\n";
+echo 'sent: ' . count( $events ) . " findings, $fim_recorded file integrity alerts kept on the site\n";
 
 // Nothing pending afterwards, a verdict becomes exactly one new event
 $requests = array();

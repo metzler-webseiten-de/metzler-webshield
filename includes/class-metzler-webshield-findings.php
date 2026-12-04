@@ -146,10 +146,12 @@ class Metzler_Webshield_Findings {
         global $wpdb;
         $table_name = self::table(); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
 
+        // File integrity alerts only say that a file changed, they say nothing about the scanner rules and stay
+        // on the site; locally they still mark which file contents may go to the lab
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $rows = $wpdb->get_results( $wpdb->prepare(
             "SELECT * FROM $table_name
-             WHERE shareable = 1 AND ( sent_at IS NULL OR ( user_verdict != '' AND verdict_sent_at IS NULL ) )
+             WHERE shareable = 1 AND source != 'fim' AND ( sent_at IS NULL OR ( user_verdict != '' AND verdict_sent_at IS NULL ) )
              ORDER BY id ASC LIMIT %d",
             self::BATCH_SIZE
         ) );

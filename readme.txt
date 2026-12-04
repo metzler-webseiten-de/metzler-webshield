@@ -84,6 +84,7 @@ No. Since Metzler Webshield runs early, it typically blocks bad requests before 
 = 2.1.0 =
 * Added: Vulnerability alerts for connected sites (free key). Plugins with publicly known vulnerabilities are marked in the plugin list with the severity and the version that fixes them, and can be filtered as "Vulnerable". Core, plugins and themes are reported in Site Health and in the Smart Scan; high and critical findings show a dismissible notice on the dashboard. The check runs daily and shortly after every plugin or theme change. The customer dashboard lists everything installed on the site with its status, new vulnerabilities are matched there every night. Previously this was announced as part of the Pro add-on.
 * Removed: The separate Pro add-on is no longer needed. Pro status (real-time rule channel) is shown directly from the connection; the notice asking Pro subscribers to install the add-on is gone.
+* Changed: File Integrity Monitoring alerts are no longer sent with the finding telemetry. They stay on your site; only files reported by the malware scanner are shared.
 
 = 2.0.8 =
 * Added: Files of premium plugins and themes that Metzler Webshield checked and found clean are no longer scanned with malware heuristics, so they no longer cause false alarms. With telemetry sharing and "Unknown files" enabled, the files are compared again every 6 hours, open warnings for approved files are resolved automatically. A changed file has a different hash and is scanned again.

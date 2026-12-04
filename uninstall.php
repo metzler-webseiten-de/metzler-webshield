@@ -58,11 +58,16 @@ $metzler_webshield_options = array(
 	'metzler_webshield_files_db_version',
 	'metzler_webshield_auto_submit',
 	'metzler_webshield_lab_tickets',
+	'metzler_webshield_vulnerabilities',
 );
 
 foreach ( $metzler_webshield_options as $metzler_webshield_option ) {
 	delete_option( $metzler_webshield_option );
 }
+
+delete_metadata( 'user', 0, 'metzler_webshield_vuln_notice_dismissed', '', true );
+delete_metadata( 'user', 0, 'metzler_webshield_pro_notice_dismissed', '', true );
+wp_clear_scheduled_hook( 'metzler_webshield_vulnerability_check' );
 
 delete_transient( 'metzler_webshield_core_checksums' );
 delete_transient( 'metzler_webshield_core_checksums_en' );

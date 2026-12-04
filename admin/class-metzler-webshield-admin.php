@@ -21,27 +21,33 @@ class Metzler_Webshield_Admin {
         // 3. Admin sidebar menu icon sizing
         add_action( 'admin_head', array( $this, 'enqueue_admin_menu_styles' ) );
 
-        // 4. Notice for Pro subscribers without the Pro add-on
-        add_action( 'admin_notices', array( $this, 'render_pro_addon_notice' ) );
-        add_action( 'wp_ajax_metzler_webshield_dismiss_pro_notice', array( $this, 'ajax_dismiss_pro_notice' ) );
     }
 
     /**
      * Status texts shown in the hero section and widgets. Add-ons may adjust them.
      */
     public static function ui_texts(): array {
-        return (array) apply_filters( 'metzler_webshield_ui_texts', array(
-            'hero_secure'        => __( 'Your website is protected.', 'metzler-webshield' ),
-            'hero_guards_active' => __( 'Firewall, rate limiter and background scanners are active.', 'metzler-webshield' ),
-            'tier_label'         => __( 'Free', 'metzler-webshield' ),
-        ) );
+        $texts = self::is_pro()
+            ? array(
+                'hero_secure'        => __( 'Your website is fully secured with Pro.', 'metzler-webshield' ),
+                'hero_guards_active' => __( 'All background guards and Pro cloud firewall rules are active.', 'metzler-webshield' ),
+                'tier_label'         => __( 'Pro Active', 'metzler-webshield' ),
+            )
+            : array(
+                'hero_secure'        => __( 'Your website is protected.', 'metzler-webshield' ),
+                'hero_guards_active' => __( 'Firewall, rate limiter and background scanners are active.', 'metzler-webshield' ),
+                'tier_label'         => __( 'Free', 'metzler-webshield' ),
+            );
+        return (array) apply_filters( 'metzler_webshield_ui_texts', $texts );
     }
 
     /**
-     * Whether an add-on reports an active premium subscription (only used to hide the upgrade banner).
+     * Whether the Threat Intelligence API reports a Pro subscription for this site's key.
+     * Pro is delivered by the API (real-time rule channel); locally it only changes texts and hides the upgrade banner.
      */
     public static function is_pro(): bool {
-        return (bool) apply_filters( 'metzler_webshield_is_pro', false );
+        $is_pro = Metzler_Webshield::is_cloud_connected() && 'pro' === get_option( 'metzler_webshield_license_tier', 'free' );
+        return (bool) apply_filters( 'metzler_webshield_is_pro', $is_pro );
     }
 
     public function enqueue_admin_menu_styles(): void {
@@ -588,52 +594,6 @@ class Metzler_Webshield_Admin {
 
         // Dismiss for 12 hours (cleared automatically when the next nightly scan runs)
         set_transient( 'mws_threat_notice_dismissed_' . get_current_user_id(), true, 12 * HOUR_IN_SECONDS );
-        wp_send_json_success();
-    }
-
-    /**
-     * Points Pro subscribers to the Pro add-on when it is not installed.
-     */
-    public function render_pro_addon_notice(): void {
-        if ( ! current_user_can( 'install_plugins' ) ) {
-            return;
-        }
-        if ( apply_filters( 'metzler_webshield_pro_active', false ) ) {
-            return;
-        }
-        if ( ! get_option( 'metzler_webshield_is_licensed' ) || 'pro' !== get_option( 'metzler_webshield_license_tier', 'free' ) ) {
-            return;
-        }
-        if ( get_user_meta( get_current_user_id(), 'metzler_webshield_pro_notice_dismissed', true ) ) {
-            return;
-        }
-
-        $dismiss_nonce = wp_create_nonce( 'metzler_webshield_dismiss_notice' );
-        ?>
-        <div class="notice notice-info is-dismissible mws-pro-addon-notice" data-mws-nonce="<?php echo esc_attr( $dismiss_nonce ); ?>">
-            <p>
-                <strong><?php esc_html_e( 'Metzler Webshield Pro:', 'metzler-webshield' ); ?></strong>
-                <?php esc_html_e( 'Your Pro subscription is active. Pro features are now delivered as a separate add-on. Download it from your customer dashboard and install it to restore vulnerability intelligence and the Pro dashboard integration.', 'metzler-webshield' ); ?>
-                <a href="https://dash.metzler-webshield.de/dashboard#pro-addon" target="_blank" rel="noopener"><?php esc_html_e( 'Open customer dashboard', 'metzler-webshield' ); ?> &rarr;</a>
-            </p>
-        </div>
-        <script>
-            jQuery(document).on('click', '.mws-pro-addon-notice .notice-dismiss', function() {
-                jQuery.post(ajaxurl, {
-                    action: 'metzler_webshield_dismiss_pro_notice',
-                    nonce: jQuery('.mws-pro-addon-notice').data('mws-nonce')
-                });
-            });
-        </script>
-        <?php
-    }
-
-    public function ajax_dismiss_pro_notice(): void {
-        check_ajax_referer( 'metzler_webshield_dismiss_notice', 'nonce' );
-        if ( ! current_user_can( 'install_plugins' ) ) {
-            wp_die();
-        }
-        update_user_meta( get_current_user_id(), 'metzler_webshield_pro_notice_dismissed', 1 );
         wp_send_json_success();
     }
 }

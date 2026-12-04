@@ -12,6 +12,7 @@ class Metzler_Webshield_Queue {
         'scan_files'   => 'files',
         'scan_fim'     => 'fim',
         'scan_config'  => 'config',
+        'scan_vulnerabilities' => 'vulnerabilities',
     );
 
     public static function create_table(): void {
@@ -390,6 +391,9 @@ class Metzler_Webshield_Queue {
             }
         }
         $types[] = 'scan_config';
+        if ( Metzler_Webshield_Vulnerabilities::is_available() ) {
+            $types[] = 'scan_vulnerabilities';
+        }
 
         $types = (array) apply_filters( 'metzler_webshield_scan_tasks', $types );
 
@@ -439,6 +443,10 @@ class Metzler_Webshield_Queue {
             'scan_config'  => 'Metzler_Webshield_Scanner_Config',
         );
         $payload = json_decode( $task->payload, true );
+
+        if ( 'scan_vulnerabilities' === $task->task_type ) {
+            return Metzler_Webshield_Vulnerabilities::run_step( $payload );
+        }
 
         if ( isset( $scanners[ $task->task_type ] ) ) {
             $scanner = new $scanners[ $task->task_type ]();

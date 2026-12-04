@@ -3,7 +3,7 @@ Contributors: metzler-webseiten, metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.0.8
+Stable tag: 2.1.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -25,9 +25,11 @@ Metzler Webshield is an enterprise-grade security solution for WordPress. It uti
 *   **Smart Quarantine:** Safely isolates suspicious files, allowing for easy 1-click restoration.
 *   **GDPR-Compliant:** Made in Germany. Designed with privacy in mind. Normal website visitors are never tracked.
 
-All features of this plugin work locally and without an account. Optionally, you can connect your site to the Metzler Webshield Threat Intelligence Cloud with a free key: the firewall then receives the community cloud rules every hour (published 7 days after the Pro channel), and you can choose to share attack telemetry.
+All features of this plugin work locally and without an account. Optionally, you can connect your site to the Metzler Webshield Threat Intelligence Cloud with a free key: the firewall then receives the community cloud rules every hour (published 7 days after the Pro channel), your WordPress core, plugins and themes are checked for known vulnerabilities, and you can choose to share attack telemetry.
 
-An optional, separately distributed Pro add-on (available at metzler-webshield.de) adds vulnerability intelligence; with a Pro subscription the cloud rules arrive without delay. This plugin does not contain or download any Pro code.
+*   **Vulnerability Alerts (connected sites, free):** Plugins with publicly known vulnerabilities (CVE) are marked in the plugin list together with the version that fixes them, filterable as "Vulnerable". Core, plugins and themes are reported in Site Health and the Smart Scan; high and critical findings also show a notice on the dashboard.
+
+With a Pro subscription (metzler-webshield.de) the cloud rules arrive without delay. Pro is provided entirely by the service; this plugin contains no locked features. This plugin does not contain or download any Pro code.
 
 == External services ==
 
@@ -43,6 +45,7 @@ Everything else is optional. Nothing else is sent unless you use the "Threat Clo
 
 *   When you request a free key, your email address and your site's domain are sent (`/license/request`).
 *   When you connect with a key, and once per hour while connected, the key and your site's domain are sent to verify the connection (`/license/verify`).
+*   While connected, the slug and version of your WordPress core and of each installed plugin and theme (with its name and whether it is active) are sent to check them for known vulnerabilities (`/vulnerabilities/check`): once a day, shortly after plugins or themes are installed, updated, activated or deleted, and during the Smart Scan. Plugins and themes that receive updates from a source other than WordPress.org (Update URI header) are not included. The API compares them with the vulnerability database at [cve.metzler-webshield.de](https://cve.metzler-webshield.de) and stores the list so that newly published vulnerabilities can be matched; it is deleted when you disconnect and delete the site in the customer dashboard. No personal data is sent.
 *   While connected, the firewall rule set is downloaded once per hour (`/waf/rules`, authenticated with your key). The rules are delivered encrypted with your key and stored in `wp-content/uploads/metzler-webshield/`; they contain only detection patterns, never executable code.
 *   Only if you additionally opt in to telemetry sharing (off by default), metadata of requests blocked by the firewall is sent every 5 minutes (`/telemetry/waf/batch`): time, domain, IP address of the blocked client, request URI, request method, user agent, attack type, matched payload and request headers (cookies and authorization headers are removed). On first opt-in, previously logged blocks are sent once as well. You can turn telemetry off at any time in the settings or by disconnecting.
 *   With telemetry sharing enabled, files reported by the scanner are sent as well (`/telemetry/findings/batch`): SHA-256 hash, size, modification time, path relative to the WordPress directory, the rule that matched, the plugin or theme slug and version the file belongs to, your WordPress, PHP and plugin version, and whether you marked the file as safe, moved it to quarantine, restored or deleted it. Never the file content, the absolute server path or user names. Files reported while telemetry was off are not sent later.
@@ -77,6 +80,10 @@ Only checksum requests to WordPress.org during scans and an anonymous request fo
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.1.0 =
+* Added: Vulnerability alerts for connected sites (free key). Plugins with publicly known vulnerabilities are marked in the plugin list with the severity and the version that fixes them, and can be filtered as "Vulnerable". Core, plugins and themes are reported in Site Health and in the Smart Scan; high and critical findings show a dismissible notice on the dashboard. The check runs daily and shortly after every plugin or theme change. The customer dashboard lists everything installed on the site with its status, new vulnerabilities are matched there every night. Previously this was announced as part of the Pro add-on.
+* Removed: The separate Pro add-on is no longer needed. Pro status (real-time rule channel) is shown directly from the connection; the notice asking Pro subscribers to install the add-on is gone.
 
 = 2.0.8 =
 * Added: Files of premium plugins and themes that Metzler Webshield checked and found clean are no longer scanned with malware heuristics, so they no longer cause false alarms. With telemetry sharing and "Unknown files" enabled, the files are compared again every 6 hours, open warnings for approved files are resolved automatically. A changed file has a different hash and is scanned again.
@@ -163,6 +170,9 @@ No. Since Metzler Webshield runs early, it typically blocks bad requests before 
 * Initial release with Real-Time WAF, Malware Scanner, FIM, and Quarantine.
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+Vulnerability alerts are now free for every connected site. Pro subscribers no longer need the separate Pro add-on and can delete it.
 
 = 2.0.0 =
 Pro subscribers: vulnerability intelligence is now provided by the separate Pro add-on. Download it from your customer dashboard.

@@ -20,6 +20,7 @@ class Metzler_Webshield {
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-quarantine.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-findings.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-auto-submit.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-vulnerabilities.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-scanner-fim.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-scanner-config.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/waf/class-metzler-webshield-waf.php';
@@ -79,6 +80,9 @@ class Metzler_Webshield {
         add_action( Metzler_Webshield_Cloud_Rules::SYNC_HOOK, array( 'Metzler_Webshield_Findings', 'sync_lab_status' ) );
         add_action( Metzler_Webshield_Cloud_Rules::SYNC_HOOK, array( 'Metzler_Webshield_Auto_Submit', 'run' ) );
         
+        // Known vulnerabilities of core, plugins and themes (connected sites)
+        Metzler_Webshield_Vulnerabilities::init();
+
         $quarantine = new Metzler_Webshield_Quarantine();
         $quarantine->init();
         
@@ -114,7 +118,7 @@ class Metzler_Webshield {
             add_action( 'admin_init', array( 'Metzler_Webshield', 'maybe_migrate' ) );
         }
 
-        // Add-ons (e.g. Metzler Webshield Pro) hook in here; all core classes are loaded at this point.
+        // Extensions hook in here; all core classes are loaded at this point.
         add_action( 'plugins_loaded', function () {
             do_action( 'metzler_webshield_loaded' );
         }, 1 );

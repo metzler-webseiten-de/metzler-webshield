@@ -238,7 +238,7 @@ jQuery(document).ready(function($) {
     }
 
     function updateScanStage(currentTask) {
-        const stagesOrder = ['init', 'scan_updates', 'scan_plugins', 'scan_core', 'scan_files', 'scan_fim', 'scan_config'];
+        const stagesOrder = ['init', 'scan_updates', 'scan_plugins', 'scan_core', 'scan_files', 'scan_fim', 'scan_config', 'scan_vulnerabilities'];
         
         if (currentTask === 'complete') {
             $('.scan-stage').show().removeClass('active').addClass('completed');

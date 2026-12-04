@@ -156,7 +156,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                             <span class="dashicons dashicons-update stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Initializing scan engine...", "metzler-webshield"); ?></span>
                         </div>
                         <div class="scan-stage" data-stage="scan_updates" style="display:none;">
-                            <span class="dashicons dashicons-marker stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking for known vulnerabilities (Updates)...", "metzler-webshield"); ?></span>
+                            <span class="dashicons dashicons-marker stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking for available updates...", "metzler-webshield"); ?></span>
                         </div>
                         <div class="scan-stage" data-stage="scan_plugins" style="display:none;">
                             <span class="dashicons dashicons-admin-plugins stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Analyzing plugins and themes...", "metzler-webshield"); ?></span>
@@ -170,6 +170,11 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                         <div class="scan-stage" data-stage="scan_fim" style="display:none;">
                             <span class="dashicons dashicons-shield stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Performing File Integrity Monitoring (FIM)...", "metzler-webshield"); ?></span>
                         </div>
+                        <?php if ( Metzler_Webshield_Vulnerabilities::is_available() ) : ?>
+                        <div class="scan-stage" data-stage="scan_vulnerabilities" style="display:none;">
+                            <span class="dashicons dashicons-warning stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking for known vulnerabilities...", "metzler-webshield"); ?></span>
+                        </div>
+                        <?php endif; ?>
                         <div class="scan-stage" data-stage="scan_config" style="display:none;">
                             <span class="dashicons dashicons-admin-settings stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking server configuration and firewall...", "metzler-webshield"); ?></span>
                         </div>
@@ -228,10 +233,9 @@ if ( ! defined( 'ABSPATH' ) ) exit;
             <div class="upgrade-banner-content">
                 <div class="upgrade-banner-badge"><?php echo esc_html__("RECOMMENDED UPGRADE", "metzler-webshield"); ?></div>
                 <h3 class="upgrade-banner-title"><?php echo esc_html__("Upgrade to Metzler Webshield Pro", "metzler-webshield"); ?></h3>
-                <p class="upgrade-banner-desc"><?php echo esc_html__("Pro delivers new cloud firewall rules immediately instead of 7 days later, plus vulnerability intelligence for your core and plugins and centralized multi-site monitoring.", "metzler-webshield"); ?></p>
+                <p class="upgrade-banner-desc"><?php echo esc_html__("Pro delivers new cloud firewall rules immediately instead of 7 days later and centralized multi-site monitoring.", "metzler-webshield"); ?></p>
                 <div class="upgrade-banner-features">
                     <span class="upgrade-feature-item"><span class="dashicons dashicons-yes-alt"></span> <?php echo esc_html__("Real-time WAF rules (Community rules are 7 days behind)", "metzler-webshield"); ?></span>
-                    <span class="upgrade-feature-item"><span class="dashicons dashicons-yes-alt"></span> <?php echo esc_html__("Known-vulnerability alerts for core and plugins", "metzler-webshield"); ?></span>
                     <span class="upgrade-feature-item"><span class="dashicons dashicons-yes-alt"></span> <?php echo esc_html__("Centralized Cloud Dashboard (dash.metzler-webshield.de)", "metzler-webshield"); ?></span>
                 </div>
             </div>
@@ -686,7 +690,7 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
         </div>
     </div>
     
-    <!-- Tab Threat Cloud (optional connection, used for telemetry sharing and add-ons) -->
+    <!-- Tab Threat Cloud (optional connection: cloud rules, vulnerability alerts, telemetry sharing) -->
     <div id="tab-license" class="metzler-webshield-tab-content" style="display:<?php echo $metzler_webshield_current_tab === 'tab-license' ? 'block' : 'none'; ?>;">
         <?php do_action( 'metzler_webshield_license_card' ); ?>
         <div class="postbox metzler-webshield-postbox">
@@ -699,13 +703,17 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                     <div class="mws-license-card mws-license-card-free">
                         <div class="mws-license-header">
                             <div class="mws-license-title-wrap">
-                                <span class="dashicons dashicons-cloud-saved mws-license-icon" style="color: #2271b1;"></span>
+                                <span class="dashicons <?php echo $is_pro ? 'dashicons-shield-alt' : 'dashicons-cloud-saved'; ?> mws-license-icon" style="color: <?php echo $is_pro ? '#00a32a' : '#2271b1'; ?>;"></span>
                                 <div>
-                                    <h3 class="mws-license-title"><?php echo esc_html__("This site is connected", "metzler-webshield"); ?></h3>
-                                    <p class="mws-license-subtitle"><?php echo esc_html__("Your firewall receives the community cloud rules every hour. All local protection also works without a connection.", "metzler-webshield"); ?></p>
+                                    <h3 class="mws-license-title"><?php echo $is_pro ? esc_html__("Metzler Webshield Pro is active", "metzler-webshield") : esc_html__("This site is connected", "metzler-webshield"); ?></h3>
+                                    <p class="mws-license-subtitle"><?php echo esc_html__("Your firewall receives the community cloud rules every hour, and your core, plugins and themes are checked for known vulnerabilities daily and after every update. All local protection also works without a connection.", "metzler-webshield"); ?></p>
                                 </div>
                             </div>
-                            <span class="mws-status-badge mws-status-badge-free"><?php echo esc_html__("CONNECTED", "metzler-webshield"); ?></span>
+                            <?php if ($is_pro): ?>
+                                <span class="mws-status-badge mws-status-badge-pro"><?php echo esc_html__("PRO ACTIVE", "metzler-webshield"); ?></span>
+                            <?php else: ?>
+                                <span class="mws-status-badge mws-status-badge-free"><?php echo esc_html__("CONNECTED", "metzler-webshield"); ?></span>
+                            <?php endif; ?>
                         </div>
 
                         <div class="mws-license-details">
@@ -717,12 +725,14 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                                 <span class="mws-detail-label"><?php echo esc_html__("Account Email:", "metzler-webshield"); ?></span>
                                 <span class="mws-detail-value"><?php echo esc_html(get_option('metzler_webshield_verified_email', '-')); ?></span>
                             </div>
-                            <?php if (! $is_pro): ?>
                             <div class="mws-detail-row">
                                 <span class="mws-detail-label"><?php echo esc_html__("WAF Rule Channel:", "metzler-webshield"); ?></span>
-                                <span class="mws-detail-value" style="color: #646970;"><?php echo esc_html__("Community Rules (7 days behind Pro updates)", "metzler-webshield"); ?></span>
+                                <?php if ($is_pro): ?>
+                                    <span class="mws-detail-value" style="color: #008a20; font-weight: 600;"><span class="dashicons dashicons-yes-alt" style="vertical-align: text-top; font-size: 16px;"></span> <?php echo esc_html__("Real-time Pro rules", "metzler-webshield"); ?></span>
+                                <?php else: ?>
+                                    <span class="mws-detail-value" style="color: #646970;"><?php echo esc_html__("Community Rules (7 days behind Pro updates)", "metzler-webshield"); ?></span>
+                                <?php endif; ?>
                             </div>
-                            <?php endif; ?>
                             <div class="mws-detail-row">
                                 <span class="mws-detail-label"><?php echo esc_html__("Last Rule Sync:", "metzler-webshield"); ?></span>
                                 <span class="mws-detail-value"><?php echo Metzler_Webshield_Cloud_Rules::last_synced() ? esc_html(wp_date(get_option('date_format') . ' ' . get_option('time_format'), Metzler_Webshield_Cloud_Rules::last_synced())) : esc_html__('Not yet synchronized', 'metzler-webshield'); ?></span>
@@ -734,13 +744,16 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                         </div>
 
                         <div class="mws-license-actions">
+                            <?php if ($is_pro): ?>
+                                <a href="<?php echo esc_url('https://dash.metzler-webshield.de/dashboard/' . rawurlencode($current_domain)); ?>" target="_blank" rel="noopener" class="button button-primary mws-btn-inline-icon" style="margin-right: 10px;"><span><?php echo esc_html__("Open Cloud Dashboard", "metzler-webshield"); ?></span> <span class="dashicons dashicons-external"></span></a>
+                            <?php endif; ?>
                             <button type="button" id="btn-recheck-license" class="button button-secondary"><?php echo esc_html__("Recheck Connection", "metzler-webshield"); ?></button>
                             <button type="button" id="btn-remove-license" class="button button-link-delete" style="color: #d63638; margin-left: 10px;"><?php echo esc_html__("Disconnect", "metzler-webshield"); ?></button>
                             <span id="license-recheck-feedback" class="metzler-webshield-action-feedback"></span>
                         </div>
                     </div>
                 <?php else: ?>
-                    <p><?php echo esc_html__("Optional: connect this site to the Metzler Webshield Threat Intelligence Cloud with a free key to receive the community cloud firewall rules (published 7 days after Pro) and, if you like, share attack telemetry. All protection features of this plugin also work without a connection.", "metzler-webshield"); ?></p>
+                    <p><?php echo esc_html__("Optional: connect this site to the Metzler Webshield Threat Intelligence Cloud with a free key to receive the community cloud firewall rules (published 7 days after Pro), warnings about known vulnerabilities in your core, plugins and themes and, if you like, share attack telemetry. For the vulnerability check, the slug and version of WordPress and of each installed plugin and theme are sent. All protection features of this plugin also work without a connection.", "metzler-webshield"); ?></p>
                     
                     <div style="margin-bottom: 30px;">
                         <h4><?php echo esc_html__("1. Request a free key", "metzler-webshield"); ?></h4>

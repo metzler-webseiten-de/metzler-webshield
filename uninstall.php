@@ -59,6 +59,10 @@ $metzler_webshield_options = array(
 	'metzler_webshield_auto_submit',
 	'metzler_webshield_lab_tickets',
 	'metzler_webshield_vulnerabilities',
+	// @selfhosted-start (removed from the WordPress.org build by bin/build.sh)
+	'metzler_webshield_partner_code',
+	'metzler_webshield_partner_code_sent',
+	// @selfhosted-end
 );
 
 foreach ( $metzler_webshield_options as $metzler_webshield_option ) {

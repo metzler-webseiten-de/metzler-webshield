@@ -179,11 +179,17 @@ class Metzler_Webshield_Admin {
         $domain = wp_parse_url( home_url(), PHP_URL_HOST );
         $api_url = defined( 'METZLER_WEBSHIELD_API_URL' ) ? METZLER_WEBSHIELD_API_URL : 'https://api.metzler-webshield.de/api';
 
+        $body = array(
+            'email'  => $email,
+            'domain' => $domain
+        );
+        // @selfhosted-start (removed from the WordPress.org build by bin/build.sh)
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-partner.php';
+        $body = Metzler_Webshield_Partner::add_to_request( $body );
+        // @selfhosted-end
+
         $response = wp_remote_post( $api_url . '/license/request', array(
-            'body' => array(
-                'email'  => $email,
-                'domain' => $domain
-            )
+            'body' => $body
         ) );
 
         if ( is_wp_error( $response ) ) {
@@ -210,11 +216,17 @@ class Metzler_Webshield_Admin {
         
         $api_url = defined( 'METZLER_WEBSHIELD_API_URL' ) ? METZLER_WEBSHIELD_API_URL : 'https://api.metzler-webshield.de/api';
 
+        $body = array(
+            'token'  => $token,
+            'domain' => $domain
+        );
+        // @selfhosted-start (removed from the WordPress.org build by bin/build.sh)
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-partner.php';
+        $body = Metzler_Webshield_Partner::add_to_request( $body );
+        // @selfhosted-end
+
         $response = wp_remote_post( $api_url . '/license/verify', array(
-            'body' => array(
-                'token'  => $token,
-                'domain' => $domain
-            )
+            'body' => $body
         ) );
 
         if ( is_wp_error( $response ) ) {
@@ -233,6 +245,9 @@ class Metzler_Webshield_Admin {
             update_option( 'metzler_webshield_license_tier', $tier );
             update_option( 'metzler_webshield_is_licensed', true );
             delete_option( 'metzler_webshield_pro_expired' );
+            // @selfhosted-start (removed from the WordPress.org build by bin/build.sh)
+            Metzler_Webshield_Partner::mark_sent();
+            // @selfhosted-end
 
             $telemetry_opt_in = sanitize_text_field(wp_unslash($_POST['telemetry'] ?? '0')) === '1' ? '1' : '0'; // phpcs:ignore WordPress.Security.NonceVerification
             update_option( 'metzler_webshield_enable_telemetry', $telemetry_opt_in );

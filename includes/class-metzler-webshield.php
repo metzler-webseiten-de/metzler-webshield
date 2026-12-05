@@ -437,6 +437,11 @@ class Metzler_Webshield {
         self::ensure_scheduled_crons();
         update_option( 'metzler_webshield_version', METZLER_WEBSHIELD_VERSION );
 
+        // @selfhosted-start (removed from the WordPress.org build by bin/build.sh)
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-partner.php';
+        Metzler_Webshield_Partner::remember();
+        // @selfhosted-end
+
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/waf/class-metzler-webshield-firewall-setup.php';
         Metzler_Webshield_Firewall_Setup::write_snapshot();
         Metzler_Webshield_Firewall_Setup::activate();

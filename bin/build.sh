@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the release ZIPs of Metzler Webshield into dist/:
 #   metzler-webshield-selfhosted.zip  with the self-hosted updater
-#   metzler-webshield-wporg.zip       for WordPress.org: updater file, Update URI header and @selfhosted blocks removed
+#   metzler-webshield-wporg.zip       for WordPress.org: updater and partner files, Update URI header and @selfhosted blocks removed
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,13 +28,15 @@ copy_sources "$WORK/selfhosted"
 # 2. WordPress.org build
 copy_sources "$WORK/wporg"
 WPORG="$WORK/wporg/$SLUG"
-rm -f "$WPORG/includes/class-metzler-webshield-updater.php"
+rm -f "$WPORG/includes/class-metzler-webshield-updater.php" "$WPORG/includes/class-metzler-webshield-partner.php" "$WPORG/partner.txt"
 sed -i '/^ \* Update URI:/d' "$WPORG/$SLUG.php"
 find "$WPORG" -name '*.php' -print0 | xargs -0 sed -i '/@selfhosted-start/,/@selfhosted-end/d'
+sed -i '/@selfhosted-start/,/@selfhosted-end/d' "$WPORG/readme.txt"
 
-if grep -rqE --include='*.php' 'Update URI|Metzler_Webshield_Updater|@selfhosted' "$WPORG"; then
-    echo "WordPress.org build still contains self-hosted update code:" >&2
-    grep -rnE --include='*.php' 'Update URI|Metzler_Webshield_Updater|@selfhosted' "$WPORG" >&2
+if grep -rqE --include='*.php' 'Update URI|Metzler_Webshield_Updater|Metzler_Webshield_Partner|partner_code|@selfhosted' "$WPORG"     || grep -qE 'partner|@selfhosted' "$WPORG/readme.txt"; then
+    echo "WordPress.org build still contains self-hosted code:" >&2
+    grep -rnE --include='*.php' 'Update URI|Metzler_Webshield_Updater|Metzler_Webshield_Partner|partner_code|@selfhosted' "$WPORG" >&2
+    grep -nE 'partner|@selfhosted' "$WPORG/readme.txt" >&2
     exit 1
 fi
 find "$WPORG" -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null

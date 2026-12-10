@@ -186,6 +186,62 @@ foreach ( $lines( METZLER_WEBSHIELD_E2E_GEO ) as $lookup ) {
 }
 echo "ok: API outage and private addresses let the sign-in through, private addresses are not sent\n";
 
+// --- Mode "always": every sign-in waits for the email, whatever the country ---
+
+$save = new ReflectionMethod( 'Metzler_Webshield_Queue', 'save_sign_in_settings' );
+if ( PHP_VERSION_ID < 80100 ) $save->setAccessible( true ); // Private methods are invokable from PHP 8.1 on
+$save_mode = function ( ?string $mode ) use ( $save, $home_countries ) {
+    $_POST = array( 'geo_login' => '1', 'admin_approval' => '0', 'geo_scope' => 'admins', 'geo_countries' => implode( ', ', $home_countries() ) );
+    if ( null !== $mode ) $_POST['geo_mode'] = $mode;
+    $save->invoke( null );
+    $_POST = array();
+    wp_cache_flush();
+    return get_option( 'metzler_webshield_geo_login_mode' );
+};
+if ( 'location' !== Metzler_Webshield_Login_Guard::mode() ) $fail( 'The default mode is not "location".' );
+$homes_before = $home_countries();
+$known_before = Metzler_Webshield_Login_Guard::known_countries( $colleague_id );
+$reset();
+if ( 'always' !== $save_mode( 'always' ) || 'always' !== $save_mode( '"><script>' ) || 'always' !== $save_mode( null ) ) $fail( 'The mode is not saved, or an invalid or missing value changed it.' );
+$settings = $home->request( 'GET', '/wp-admin/admin.php?page=metzler-webshield' )['body'];
+if ( ! preg_match( '#<select id="metzler-webshield-setting-geo-mode">.*?<option value="always"\s+selected#s', $settings ) ) $fail( 'The settings page does not show the mode "always".' );
+echo "ok: mode saved and sanitized, shown on the settings page\n";
+
+$office = new Metzler_Webshield_E2E_Browser( E2E_DE );
+$r = $office->sign_in( 'geo-colleague', $password );
+if ( 302 !== $r['code'] || false === strpos( $r['location'], 'action=metzler_webshield_verify' ) || $office->signed_in() ) $fail( "In the mode \"always\" a sign-in from a home country was not held back ({$r['code']} {$r['location']})." );
+$mails = $mails_to( 'geo-colleague@example.com' );
+if ( count( $mails ) !== 1 || false === strpos( $mails[0]['subject'], 'Please confirm your sign-in' ) || false === strpos( $mails[0]['message'], 'IP address: ' . E2E_DE ) || false !== strpos( $mails[0]['message'], 'Country:' ) || false === strpos( $mails[0]['message'], 'on every sign-in' ) ) $fail( 'Expected one confirmation email without a country: ' . wp_json_encode( $mails ) );
+$waiting = $office->request( 'GET', $r['location'] );
+if ( 200 !== $waiting['code'] || false === strpos( $waiting['body'], 'ge***@example.com' ) || false !== strpos( $waiting['body'], 'for the first time' ) || 'pending' !== $status_of( $office ) ) $fail( 'The waiting page in the mode "always" is wrong.' );
+$link = $link_in( $mails[0] );
+$page = $phone->request( 'GET', $link );
+if ( false === strpos( $page['body'], 'Yes, that was me' ) || false !== strpos( $page['body'], 'new country' ) ) $fail( 'The link page in the mode "always" is wrong.' );
+if ( 'pending' !== $status_of( $office ) ) $fail( 'Opening the link alone confirmed the sign-in.' );
+$phone->request( 'POST', $link, array( '_wpnonce' => $nonce_in( $page['body'] ), 'decision' => 'confirm' ) );
+$r = $office->request( 'GET', E2E_VERIFY );
+if ( 302 !== $r['code'] || ! $office->signed_in() || false === strpos( $r['location'], '/wp-admin' ) ) $fail( "The link did not let the waiting browser in ({$r['code']} {$r['location']})." );
+echo "ok: sign-in from a home country waits for the email, the link lets that browser in\n";
+
+$remembered = new Metzler_Webshield_E2E_Browser( E2E_AE );
+$remembered->sign_in( 'geo-admin', $password );
+$local = new Metzler_Webshield_E2E_Browser();
+$local->sign_in( 'geo-admin', $password );
+$outage = new Metzler_Webshield_E2E_Browser( '8.8.8.8' );
+$outage->sign_in( 'geo-colleague', $password );
+if ( $remembered->signed_in() || $local->signed_in() || $outage->signed_in() ) $fail( 'In the mode "always" a remembered country, a private address or an API outage skipped the confirmation.' );
+if ( count( $mails_to( 'geo-admin@example.com' ) ) !== 2 || count( $mails_to( 'geo-colleague@example.com' ) ) !== 2 ) $fail( 'Not every held-back sign-in sent a confirmation email.' );
+if ( $lines( METZLER_WEBSHIELD_E2E_GEO ) ) $fail( 'The mode "always" looked up a country: ' . wp_json_encode( $lines( METZLER_WEBSHIELD_E2E_GEO ) ) );
+wp_cache_flush();
+if ( $homes_before !== $home_countries() || $known_before !== Metzler_Webshield_Login_Guard::known_countries( $colleague_id ) ) $fail( 'A sign-in in the mode "always" changed the home or remembered countries.' );
+echo "ok: remembered countries, private addresses and outages skip nothing, no country looked up or learned\n";
+
+if ( 'location' !== $save_mode( 'location' ) ) $fail( 'The mode could not be set back to "location".' );
+$back = new Metzler_Webshield_E2E_Browser( E2E_DE );
+$back->sign_in( 'geo-colleague', $password );
+if ( ! $back->signed_in() ) $fail( 'Back in the mode "location", a sign-in from a home country was held back.' );
+echo "ok: back in the mode \"location\" home countries need no confirmation again\n";
+
 // --- Approval of new administrators ---
 
 update_option( 'metzler_webshield_admin_approval', '1' );

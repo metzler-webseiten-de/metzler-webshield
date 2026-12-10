@@ -29,6 +29,8 @@ class Metzler_Webshield {
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/waf/class-metzler-webshield-firewall-setup.php';
         
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-login.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-login-guard.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-admin-approval.php';
 
         if ( is_admin() ) {
             require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'admin/class-metzler-webshield-admin.php';
@@ -70,7 +72,11 @@ class Metzler_Webshield {
         $queue->init();
 
         $login = new Metzler_Webshield_Login();
-        
+
+        // Sign-in location check (connected sites) and approval of new administrators, both opt-in
+        Metzler_Webshield_Login_Guard::init();
+        Metzler_Webshield_Admin_Approval::init();
+
         add_action( 'metzler_webshield_daily_scan', array( $this, 'cron_verify_license' ) );
         
         $fim = new Metzler_Webshield_FIM();

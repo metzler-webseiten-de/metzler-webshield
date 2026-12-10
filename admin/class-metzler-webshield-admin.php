@@ -393,7 +393,7 @@ class Metzler_Webshield_Admin {
                             ?>
                         </h4>
                         <p style="margin: 0; color: #646970; font-size: 13px;">
-                            <?php esc_html_e( 'The automated scanner detected suspicious or modified files on your server.', 'metzler-webshield' ); ?>
+                            <?php esc_html_e( 'Suspicious files, modified files or refused sign-ins that need your attention.', 'metzler-webshield' ); ?>
                         </p>
                     </div>
                 </div>
@@ -577,8 +577,8 @@ class Metzler_Webshield_Admin {
                 <strong style="color: #b32d2e;"><?php esc_html_e( 'Metzler Webshield Security Alert:', 'metzler-webshield' ); ?></strong>
                 <span>
                     <?php
-                    /* translators: %d: number of detected security threats */
-                    printf( esc_html( _n( 'The automated scanner detected %d security threat on your website.', 'The automated scanner detected %d security threats on your website.', $threat_count, 'metzler-webshield' ) ), (int) $threat_count );
+                    /* translators: %d: number of security warnings (suspicious files, refused sign-ins) */
+                    printf( esc_html( _n( '%d security warning on your website needs your attention.', '%d security warnings on your website need your attention.', $threat_count, 'metzler-webshield' ) ), (int) $threat_count );
                     ?>
                 </span>
                 <a href="<?php echo esc_url( $settings_url ); ?>" class="button button-small button-primary" style="margin-left: 6px;">

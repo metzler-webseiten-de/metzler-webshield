@@ -3,7 +3,7 @@ Contributors: metzler-webseiten, metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -49,6 +49,7 @@ Everything else is optional. Nothing else is sent unless you use the "Threat Clo
 *   Only in the download from metzler-webshield.de: if you downloaded the plugin through a partner's link, the ZIP contains that partner's code (`partner.txt`). It is sent along with the key request and the connection (`/license/request`, `/license/verify`) until the site is connected once, so the partner can be credited for a new customer. The partner only sees totals, never your email address or domain. The code is deleted from the license after 24 months. No cookies are used.
 <!-- @selfhosted-end -->
 *   While connected, the slug and version of your WordPress core and of each installed plugin and theme (with its name and whether it is active) are sent to check them for known vulnerabilities (`/vulnerabilities/check`): once a day, shortly after plugins or themes are installed, updated, activated or deleted, and during the Smart Scan. Plugins and themes that receive updates from a source other than WordPress.org (Update URI header) are not included. The API compares them with the vulnerability database at [cve.metzler-webshield.de](https://cve.metzler-webshield.de) and stores the list so that newly published vulnerabilities can be matched; it is deleted when you disconnect and delete the site in the customer dashboard. No personal data is sent.
+*   Only if you turn on "Sign-in location check" (off by default, needs the connection): when a covered user (administrators by default) signs in with the correct password, the IP address of the sign-in is sent to look up its country (`/geo/country`). The API only looks the country up in a MaxMind GeoLite2 database and does not store or log the IP address. Private network addresses are never sent. The answer is cached on your site for 12 hours per IP address, the countries a user signed in from are stored in that user's profile on your site.
 *   While connected, the firewall rule set is downloaded once per hour (`/waf/rules`, authenticated with your key). The rules are delivered encrypted with your key and stored in `wp-content/uploads/metzler-webshield/`; they contain only detection patterns, never executable code.
 *   Only if you additionally opt in to telemetry sharing (off by default), metadata of requests blocked by the firewall is sent every 5 minutes (`/telemetry/waf/batch`): time, domain, IP address of the blocked client, request URI, request method, user agent, attack type, matched payload and request headers (cookies and authorization headers are removed). On first opt-in, previously logged blocks are sent once as well. You can turn telemetry off at any time in the settings or by disconnecting.
 *   With telemetry sharing enabled, files reported by the malware scanner are sent as well (not File Integrity Monitoring alerts, which stay on your site) (`/telemetry/findings/batch`): SHA-256 hash, size, modification time, path relative to the WordPress directory, the rule that matched, the plugin or theme slug and version the file belongs to, your WordPress, PHP and plugin version, and whether you marked the file as safe, moved it to quarantine, restored or deleted it. Never the file content, the absolute server path or user names. Files reported while telemetry was off are not sent later.
@@ -83,6 +84,12 @@ Only checksum requests to WordPress.org during scans and an anonymous request fo
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.3.0 =
+* Added: Sign-in location check for connected sites (optional, off by default). A correct password from a country the user has not signed in from in the last 90 days is no longer enough: the user gets an email showing country, IP address and browser and confirms the sign-in with one click, e.g. when travelling; the waiting browser then continues on its own. "No, that was not me" blocks the sign-in and asks the user to change the password. The site's home countries need no confirmation and fill themselves: the country the check is turned on from, then every country at least two users sign in from. Applies to administrators by default, optionally to editors or all users. If the country cannot be determined, the sign-in goes through. See "External services".
+* Added: Approval of new administrators (optional, off by default, works without the connection). An account that gains administrator rights, through WordPress, a plugin or directly in the database, cannot sign in until an existing administrator approves it through the link in an email that shows who set it up and from which IP address and country. Until then a banner on every admin page names the account; rejecting, from the banner or the email, removes its rights.
+* Changed: The security banner in the admin area now reads "security warnings need your attention", as it also counts refused sign-ins.
+* Added: METZLER_WEBSHIELD_DISABLE_LOGIN_GUARD in wp-config.php turns both off if you are locked out.
 
 <!-- @selfhosted-start (removed from the WordPress.org build by bin/build.sh) -->
 = 2.2.0 =

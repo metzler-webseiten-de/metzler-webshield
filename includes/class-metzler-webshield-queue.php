@@ -362,10 +362,46 @@ class Metzler_Webshield_Queue {
         if ( in_array( $auto_submit, Metzler_Webshield_Auto_Submit::MODES, true ) ) {
             update_option( Metzler_Webshield_Auto_Submit::OPTION, $auto_submit );
         }
+        self::save_sign_in_settings();
 
         Metzler_Webshield_Firewall_Setup::write_snapshot();
-        
+
         wp_send_json_success();
+    }
+
+    /**
+     * Sign-in location check and admin approval, part of ajax_save_settings (nonce and capability checked there).
+     */
+    private static function save_sign_in_settings(): void {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing
+        if ( ! isset( $_POST['geo_login'], $_POST['admin_approval'] ) ) {
+            return; // Settings page of an older version still open
+        }
+        $geo_login = sanitize_text_field( wp_unslash( $_POST['geo_login'] ) ) === '1' ? '1' : '0';
+        $scope = isset( $_POST['geo_scope'] ) ? sanitize_key( wp_unslash( $_POST['geo_scope'] ) ) : 'admins';
+        $countries = Metzler_Webshield_Login_Guard::parse_countries( isset( $_POST['geo_countries'] ) ? sanitize_text_field( wp_unslash( $_POST['geo_countries'] ) ) : '' );
+        $admin_approval = sanitize_text_field( wp_unslash( $_POST['admin_approval'] ) ) === '1' ? '1' : '0';
+        // phpcs:enable
+
+        // Turning the check on: the administrator's own country counts as known, for the site if no list is given
+        if ( '1' === $geo_login && get_option( Metzler_Webshield_Login_Guard::OPTION, '0' ) !== '1' ) {
+            $here = Metzler_Webshield_Login_Guard::country_of( Metzler_Webshield_Login_Guard::request_ip() );
+            if ( $here ) {
+                Metzler_Webshield_Login_Guard::remember_country( get_current_user_id(), $here );
+                if ( empty( $countries ) ) {
+                    $countries = array( $here['code'] );
+                }
+            }
+        }
+
+        update_option( Metzler_Webshield_Login_Guard::OPTION, $geo_login );
+        update_option( Metzler_Webshield_Login_Guard::SCOPE_OPTION, in_array( $scope, Metzler_Webshield_Login_Guard::SCOPES, true ) ? $scope : 'admins' );
+        update_option( Metzler_Webshield_Login_Guard::COUNTRIES_OPTION, implode( ', ', $countries ) );
+
+        if ( '1' === $admin_approval && get_option( Metzler_Webshield_Admin_Approval::OPTION, '0' ) !== '1' ) {
+            Metzler_Webshield_Admin_Approval::enable();
+        }
+        update_option( Metzler_Webshield_Admin_Approval::OPTION, $admin_approval );
     }
     
     /**

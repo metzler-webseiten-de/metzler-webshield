@@ -125,4 +125,18 @@ wp eval-file "$E2E/check.php" unique || status=1
 wp eval-file "$E2E/telemetry.php" || status=1
 wp eval-file "$E2E/lab.php" || status=1
 
+echo "::group::Sign-in location check and admin approval"
+# Real sign-ins over HTTP against PHP's built-in server; the must-use plugin fakes visitor IPs, the API and email
+mkdir -p wp-content/mu-plugins
+cp "$E2E/login-guard-stub.php" wp-content/mu-plugins/
+wp option update home http://localhost:8080 --quiet
+wp option update siteurl http://localhost:8080 --quiet
+wp config set DISABLE_WP_CRON true --raw --quiet
+php -S 127.0.0.1:8080 -t /var/www/html >/tmp/php-server.log 2>&1 &
+SERVER=$!
+sleep 1
+echo "::endgroup::"
+wp eval-file "$E2E/login-guard.php" || { status=1; tail -n 40 /tmp/php-server.log; }
+kill "$SERVER"
+
 exit $status

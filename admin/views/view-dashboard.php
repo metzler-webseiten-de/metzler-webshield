@@ -645,6 +645,59 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                             <p class="description"><?php echo esc_html__("Protects your server against aggressive scrapers, automated floods, and bots by limiting excessive request bursts per IP. Verified search engines (Google, Bing), static assets, and logged-in administrators are automatically exempt.", "metzler-webshield"); ?></p>
                         </td>
                     </tr>
+                    <?php
+                    $metzler_webshield_here = $is_connected ? Metzler_Webshield_Login_Guard::country_of( Metzler_Webshield_Login_Guard::request_ip() ) : null;
+                    $metzler_webshield_scopes = array(
+                        'admins'  => __( 'Administrators (recommended)', 'metzler-webshield' ),
+                        'editors' => __( 'Editors and administrators', 'metzler-webshield' ),
+                        'all'     => __( 'All users, including customers', 'metzler-webshield' ),
+                    );
+                    ?>
+                    <tr>
+                        <th scope="row"><?php echo esc_html__( 'Sign-in location check', 'metzler-webshield' ); ?></th>
+                        <td>
+                            <label>
+                                <input type="checkbox" id="metzler-webshield-setting-geo-login" <?php checked( get_option( Metzler_Webshield_Login_Guard::OPTION, '0' ), '1' ); ?> <?php disabled( ! $is_connected ); ?>>
+                                <strong><?php echo esc_html__( 'Sign-ins from new countries must be confirmed by email (Recommended)', 'metzler-webshield' ); ?></strong>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'A correct password from a country the user has not signed in from in the last 90 days is not enough: the user gets an email showing country, IP address and browser of the sign-in and confirms it with one click, e.g. when travelling. The waiting browser then continues on its own. Whoever only stole the password stays out, and with "No, that was not me" the user learns that the password is known.', 'metzler-webshield' ); ?></p>
+                            <p style="margin-top:10px;">
+                                <label for="metzler-webshield-setting-geo-scope"><?php echo esc_html__( 'Applies to', 'metzler-webshield' ); ?></label><br>
+                                <select id="metzler-webshield-setting-geo-scope">
+                                    <?php foreach ( $metzler_webshield_scopes as $metzler_webshield_scope => $metzler_webshield_label ) : ?>
+                                        <option value="<?php echo esc_attr( $metzler_webshield_scope ); ?>" <?php selected( Metzler_Webshield_Login_Guard::scope(), $metzler_webshield_scope ); ?>><?php echo esc_html( $metzler_webshield_label ); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </p>
+                            <p style="margin-top:10px;">
+                                <label for="metzler-webshield-setting-geo-countries"><?php echo esc_html__( 'Home countries of the site', 'metzler-webshield' ); ?></label><br>
+                                <input type="text" id="metzler-webshield-setting-geo-countries" class="regular-text" value="<?php echo esc_attr( implode( ', ', Metzler_Webshield_Login_Guard::allowed_countries() ) ); ?>" placeholder="<?php echo esc_attr( $metzler_webshield_here ? $metzler_webshield_here['code'] : 'DE, AT, CH' ); ?>">
+                            </p>
+                            <p class="description">
+                                <?php echo esc_html__( 'Fills itself: the country you turn the check on from, then every country at least two users sign in from. Sign-ins from these countries never need a confirmation; a single user\'s holiday country is only remembered for that user. You can add or remove two-letter country codes, separated by commas.', 'metzler-webshield' ); ?>
+                                <?php if ( $metzler_webshield_here ) : ?>
+                                    <?php
+                                    /* translators: 1: country name, 2: country code */
+                                    echo esc_html( sprintf( __( 'You are currently signed in from %1$s (%2$s).', 'metzler-webshield' ), $metzler_webshield_here['name'], $metzler_webshield_here['code'] ) );
+                                    ?>
+                                <?php endif; ?>
+                            </p>
+                            <p class="description"><?php echo esc_html__( 'The IP address of a covered user who signs in with the correct password is sent to the Threat Intelligence API to look up the country; it is not stored there. If the country cannot be determined (API unreachable, private network), the sign-in goes through. Locked out? Add define( \'METZLER_WEBSHIELD_DISABLE_LOGIN_GUARD\', true ); to wp-config.php.', 'metzler-webshield' ); ?></p>
+                            <?php if ( ! $is_connected ) : ?>
+                                <p class="description" style="color:#996800;"><?php echo esc_html__( 'Requires a connection to the Threat Intelligence Cloud (see the "Threat Cloud" tab), which provides the country lookup.', 'metzler-webshield' ); ?></p>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><?php echo esc_html__( 'New administrators', 'metzler-webshield' ); ?></th>
+                        <td>
+                            <label>
+                                <input type="checkbox" id="metzler-webshield-setting-admin-approval" <?php checked( get_option( Metzler_Webshield_Admin_Approval::OPTION, '0' ), '1' ); ?>>
+                                <strong><?php echo esc_html__( 'New administrators must be approved by an existing administrator (Recommended)', 'metzler-webshield' ); ?></strong>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'Hacked sites usually get a new administrator account as a backdoor. With this setting an account that gains administrator rights cannot sign in until an administrator approves it through the link in an email, which shows who set the account up and from which IP address and country. The administrators existing when you turn this on are approved. Also works without the cloud connection, the country is then missing.', 'metzler-webshield' ); ?></p>
+                        </td>
+                    </tr>
                     <tr>
                         <th scope="row"><?php echo esc_html__("Telemetry & Threat Intelligence", "metzler-webshield"); ?></th>
                         <td>

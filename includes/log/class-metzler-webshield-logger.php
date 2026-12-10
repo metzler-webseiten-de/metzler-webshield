@@ -82,7 +82,8 @@ class Metzler_Webshield_Logger {
 
     /**
      * Get active security threats on the server.
-     * Excludes 'waf' (blocked bots/attacks) and 'system' messages.
+     * Excludes 'waf' (blocked bots/attacks) and 'system' messages, and administrators waiting for approval,
+     * which have a banner of their own.
      *
      * @param int $limit
      * @return array
@@ -97,6 +98,7 @@ class Metzler_Webshield_Logger {
                 "SELECT * FROM $table_name 
                  WHERE severity IN ('warning', 'error') 
                    AND type NOT IN ('waf', 'system')
+                   AND message NOT LIKE '%%data-approval=%%'
                  ORDER BY id DESC LIMIT %d",
                 $limit
             )
@@ -106,7 +108,8 @@ class Metzler_Webshield_Logger {
 
     /**
      * Count active security threats on the server.
-     * Excludes 'waf' (blocked bots/attacks) and 'system' messages.
+     * Excludes 'waf' (blocked bots/attacks) and 'system' messages, and administrators waiting for approval,
+     * which have a banner of their own.
      *
      * @return int
      */
@@ -118,7 +121,8 @@ class Metzler_Webshield_Logger {
         return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter
             "SELECT COUNT(*) FROM $table_name 
              WHERE severity IN ('warning', 'error') 
-               AND type NOT IN ('waf', 'system')"
+               AND type NOT IN ('waf', 'system')
+               AND message NOT LIKE '%data-approval=%'"
         );
         // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
     }

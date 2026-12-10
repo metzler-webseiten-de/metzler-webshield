@@ -659,6 +659,10 @@ jQuery(document).ready(function($) {
         const ratelimitEnabled = $('#metzler-webshield-setting-ratelimit').is(':checked') ? '1' : '0';
         const telemetryEnabled = $('#metzler-webshield-setting-telemetry').is(':checked') ? '1' : '0';
         const autoSubmit = $('#metzler-webshield-setting-auto-submit').val() || 'ask';
+        const geoLogin = $('#metzler-webshield-setting-geo-login').is(':checked') ? '1' : '0';
+        const geoScope = $('#metzler-webshield-setting-geo-scope').val() || 'admins';
+        const geoCountries = $('#metzler-webshield-setting-geo-countries').val() || '';
+        const adminApproval = $('#metzler-webshield-setting-admin-approval').is(':checked') ? '1' : '0';
         btn.prop('disabled', true);
         
         $.post(metzler_webshield_ajax.ajax_url, {
@@ -673,7 +677,11 @@ jQuery(document).ready(function($) {
             disable_xmlrpc: xmlrpcDisabled,
             enable_ratelimit: ratelimitEnabled,
             enable_telemetry: telemetryEnabled,
-            auto_submit: autoSubmit
+            auto_submit: autoSubmit,
+            geo_login: geoLogin,
+            geo_scope: geoScope,
+            geo_countries: geoCountries,
+            admin_approval: adminApproval
         }, function(res) {
             btn.prop('disabled', false);
             if(res.success) {

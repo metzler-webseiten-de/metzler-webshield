@@ -14,7 +14,7 @@ Metzler Webshield is a lightweight security plugin and Web Application Firewall 
 * **Checksum Verification:** Compares WordPress core and plugin files with the official WordPress.org checksums.
 * **File Integrity Monitoring:** Detects new and modified files and reports every new plugin or theme installation.
 * **Hardening Checks:** Reports hidden administrators and non-admin users or roles that can install or edit code.
-* **Sign-in location check (optional):** Sign-ins from a country the user has not used recently must be confirmed with one click in an email; needs a free Threat Cloud key for the country lookup.
+* **Sign-in location check (optional):** Sign-ins from a country the user has not used recently must be confirmed with one click in an email, optionally every sign-in; needs a free Threat Cloud key for the country lookup.
 * **Admin approval (optional):** New administrator accounts stay locked until an existing administrator approves them by email.
 * **Quarantine:** Isolates suspicious files with one-click restore.
 * **Analysis Lab (optional):** Send a reported file for analysis and get the result by email; unknown plugin and theme files can be sent once or automatically.

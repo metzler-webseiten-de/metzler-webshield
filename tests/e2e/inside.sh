@@ -44,6 +44,9 @@ done
 for slug in "${INSTALL_ONLY[@]}"; do
     wp plugin install "$slug" --quiet || echo "::warning::Could not install $slug"
 done
+# WPForms 2.0 replaces the first wp-admin page after activation with its setup wizard,
+# which would hide the admin pages the login guard test opens
+wp option update wpforms_setup_wizard_disabled 1 --quiet
 # A premium edition is not on wp.org, the files it shares with the free one still count as verified.
 # The copy keeps the free edition's UpdraftCentral upload code, which the dropper heuristic matches.
 cp -r wp-content/plugins/wp-optimize wp-content/plugins/wp-optimize-premium

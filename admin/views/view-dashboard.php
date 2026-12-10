@@ -646,7 +646,13 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                         </td>
                     </tr>
                     <?php
-                    $metzler_webshield_here = $is_connected ? Metzler_Webshield_Login_Guard::country_of( Metzler_Webshield_Login_Guard::request_ip() ) : null;
+                    $metzler_webshield_geo_mode = Metzler_Webshield_Login_Guard::mode();
+                    // The mode "always" sends no IP address for a country lookup, not even for this hint
+                    $metzler_webshield_here = $is_connected && 'location' === $metzler_webshield_geo_mode ? Metzler_Webshield_Login_Guard::country_of( Metzler_Webshield_Login_Guard::request_ip() ) : null;
+                    $metzler_webshield_geo_modes = array(
+                        'location' => __( 'Only for sign-ins from a new country (recommended)', 'metzler-webshield' ),
+                        'always'   => __( 'For every sign-in, whatever the country', 'metzler-webshield' ),
+                    );
                     $metzler_webshield_scopes = array(
                         'admins'  => __( 'Administrators (recommended)', 'metzler-webshield' ),
                         'editors' => __( 'Editors and administrators', 'metzler-webshield' ),
@@ -662,6 +668,15 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                             </label>
                             <p class="description"><?php echo esc_html__( 'A correct password from a country the user has not signed in from in the last 90 days is not enough: the user gets an email showing country, IP address and browser of the sign-in and confirms it with one click, e.g. when travelling. The waiting browser then continues on its own. Whoever only stole the password stays out, and with "No, that was not me" the user learns that the password is known.', 'metzler-webshield' ); ?></p>
                             <p style="margin-top:10px;">
+                                <label for="metzler-webshield-setting-geo-mode"><?php echo esc_html__( 'Ask for the confirmation', 'metzler-webshield' ); ?></label><br>
+                                <select id="metzler-webshield-setting-geo-mode">
+                                    <?php foreach ( $metzler_webshield_geo_modes as $metzler_webshield_mode => $metzler_webshield_label ) : ?>
+                                        <option value="<?php echo esc_attr( $metzler_webshield_mode ); ?>" <?php selected( $metzler_webshield_geo_mode, $metzler_webshield_mode ); ?>><?php echo esc_html( $metzler_webshield_label ); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </p>
+                            <p class="description metzler-webshield-geo-mode-always" <?php echo 'always' === $metzler_webshield_geo_mode ? '' : 'style="display:none;"'; ?>><?php echo esc_html__( 'Every sign-in of a covered user waits for the link in the email, also from the home countries and from private networks. No country is looked up, so no IP address is sent to the Threat Intelligence API. Covered users can only sign in while they can read their email. Locked out? Add define( \'METZLER_WEBSHIELD_DISABLE_LOGIN_GUARD\', true ); to wp-config.php.', 'metzler-webshield' ); ?></p>
+                            <p style="margin-top:10px;">
                                 <label for="metzler-webshield-setting-geo-scope"><?php echo esc_html__( 'Applies to', 'metzler-webshield' ); ?></label><br>
                                 <select id="metzler-webshield-setting-geo-scope">
                                     <?php foreach ( $metzler_webshield_scopes as $metzler_webshield_scope => $metzler_webshield_label ) : ?>
@@ -669,6 +684,7 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                                     <?php endforeach; ?>
                                 </select>
                             </p>
+                            <div class="metzler-webshield-geo-mode-location" <?php echo 'location' === $metzler_webshield_geo_mode ? '' : 'style="display:none;"'; ?>>
                             <p style="margin-top:10px;">
                                 <label for="metzler-webshield-setting-geo-countries"><?php echo esc_html__( 'Home countries of the site', 'metzler-webshield' ); ?></label><br>
                                 <input type="text" id="metzler-webshield-setting-geo-countries" class="regular-text" value="<?php echo esc_attr( implode( ', ', Metzler_Webshield_Login_Guard::allowed_countries() ) ); ?>" placeholder="<?php echo esc_attr( $metzler_webshield_here ? $metzler_webshield_here['code'] : 'DE, AT, CH' ); ?>">
@@ -683,6 +699,7 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                                 <?php endif; ?>
                             </p>
                             <p class="description"><?php echo esc_html__( 'The IP address of a covered user who signs in with the correct password is sent to the Threat Intelligence API to look up the country; it is not stored there. If the country cannot be determined (API unreachable, private network), the sign-in goes through. Locked out? Add define( \'METZLER_WEBSHIELD_DISABLE_LOGIN_GUARD\', true ); to wp-config.php.', 'metzler-webshield' ); ?></p>
+                            </div>
                             <?php if ( ! $is_connected ) : ?>
                                 <p class="description" style="color:#996800;"><?php echo esc_html__( 'Requires a connection to the Threat Intelligence Cloud (see the "Threat Cloud" tab), which provides the country lookup.', 'metzler-webshield' ); ?></p>
                             <?php endif; ?>

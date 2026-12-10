@@ -647,6 +647,13 @@ jQuery(document).ready(function($) {
     });
     
     // --- Settings ---
+    // Home countries only matter to the location check, the mode "always" confirms every sign-in
+    $('#metzler-webshield-setting-geo-mode').on('change', function() {
+        const always = $(this).val() === 'always';
+        $('.metzler-webshield-geo-mode-always').toggle(always);
+        $('.metzler-webshield-geo-mode-location').toggle(!always);
+    });
+
     $('#btn-save-settings').on('click', function() {
         const btn = $(this);
         const fimEnabled = $('#metzler-webshield-setting-fim').is(':checked') ? '1' : '0';
@@ -660,6 +667,7 @@ jQuery(document).ready(function($) {
         const telemetryEnabled = $('#metzler-webshield-setting-telemetry').is(':checked') ? '1' : '0';
         const autoSubmit = $('#metzler-webshield-setting-auto-submit').val() || 'ask';
         const geoLogin = $('#metzler-webshield-setting-geo-login').is(':checked') ? '1' : '0';
+        const geoMode = $('#metzler-webshield-setting-geo-mode').val() || 'location';
         const geoScope = $('#metzler-webshield-setting-geo-scope').val() || 'admins';
         const geoCountries = $('#metzler-webshield-setting-geo-countries').val() || '';
         const adminApproval = $('#metzler-webshield-setting-admin-approval').is(':checked') ? '1' : '0';
@@ -679,6 +687,7 @@ jQuery(document).ready(function($) {
             enable_telemetry: telemetryEnabled,
             auto_submit: autoSubmit,
             geo_login: geoLogin,
+            geo_mode: geoMode,
             geo_scope: geoScope,
             geo_countries: geoCountries,
             admin_approval: adminApproval

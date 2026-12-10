@@ -15,6 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *
  * Countries come from the Threat Intelligence API (MaxMind). Whenever the country cannot be told (API unreachable,
  * private network address, unknown IP) the sign-in goes through: an outage must never lock administrators out.
+ *
+ * In the mode "always" every sign-in of a covered user waits for the link in the email, whatever the country: no
+ * country is looked up, so neither home countries, remembered countries nor an API outage let a sign-in skip it.
  * METZLER_WEBSHIELD_DISABLE_LOGIN_GUARD in wp-config.php turns the check and the admin approval off in an emergency.
  */
 class Metzler_Webshield_Login_Guard {
@@ -22,7 +25,9 @@ class Metzler_Webshield_Login_Guard {
     const OPTION           = 'metzler_webshield_geo_login';
     const SCOPE_OPTION     = 'metzler_webshield_geo_login_scope';
     const COUNTRIES_OPTION = 'metzler_webshield_geo_login_countries';
+    const MODE_OPTION      = 'metzler_webshield_geo_login_mode';
     const SCOPES           = array( 'admins', 'editors', 'all' );
+    const MODES            = array( 'location', 'always' ); // First one is the default
     const USER_META        = 'metzler_webshield_login_countries';
     const COOKIE           = 'metzler_webshield_login_challenge';
     const ACTION           = 'metzler_webshield_verify';   // Waiting page in the browser that signs in
@@ -68,6 +73,18 @@ class Metzler_Webshield_Login_Guard {
     public static function scope(): string {
         $scope = (string) get_option( self::SCOPE_OPTION, 'admins' );
         return in_array( $scope, self::SCOPES, true ) ? $scope : 'admins';
+    }
+
+    /**
+     * "location": only sign-ins from a new country need the confirmation. "always": every sign-in needs it.
+     */
+    public static function mode(): string {
+        $mode = (string) get_option( self::MODE_OPTION, 'location' );
+        return in_array( $mode, self::MODES, true ) ? $mode : 'location';
+    }
+
+    public static function confirms_every_sign_in(): bool {
+        return 'always' === self::mode();
     }
 
     /**
@@ -274,18 +291,25 @@ class Metzler_Webshield_Login_Guard {
         }
 
         $ip = self::request_ip();
-        $country = self::country_of( $ip );
-        if ( null === $country ) {
-            return $user;
-        }
-        if ( self::is_known_country( $user, $country['code'] ) ) {
-            self::$passed = array( $user->ID, $country );
-            return $user;
+        // "always" decides without the country: nothing to look up, and an outage or a private address cannot let anybody skip
+        $country = null;
+        if ( ! self::confirms_every_sign_in() ) {
+            $country = self::country_of( $ip );
+            if ( null === $country ) {
+                return $user;
+            }
+            if ( self::is_known_country( $user, $country['code'] ) ) {
+                self::$passed = array( $user->ID, $country );
+                return $user;
+            }
         }
 
         if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) {
             self::log_event( $user, $country, $ip, __( 'refused over XML-RPC, which cannot wait for the confirmation', 'metzler-webshield' ) );
-            return new WP_Error( 'metzler_webshield_new_country', __( 'Sign-ins from a new country must be confirmed in the browser.', 'metzler-webshield' ) );
+            return new WP_Error(
+                'metzler_webshield_new_country',
+                $country ? __( 'Sign-ins from a new country must be confirmed in the browser.', 'metzler-webshield' ) : __( 'Sign-ins to this site must be confirmed in the browser.', 'metzler-webshield' )
+            );
         }
 
         $started = self::start_challenge( $user, $country, $ip );
@@ -301,8 +325,11 @@ class Metzler_Webshield_Login_Guard {
         return new WP_Error(
             'metzler_webshield_confirm_sign_in',
             sprintf(
-                /* translators: %s: URL of the waiting page */
-                __( 'You are signing in from a new country. Please confirm the sign-in through the link we sent you by email, then <a href="%s">continue here</a>.', 'metzler-webshield' ),
+                $country
+                    /* translators: %s: URL of the waiting page */
+                    ? __( 'You are signing in from a new country. Please confirm the sign-in through the link we sent you by email, then <a href="%s">continue here</a>.', 'metzler-webshield' )
+                    /* translators: %s: URL of the waiting page */
+                    : __( 'Please confirm the sign-in through the link we sent you by email, then <a href="%s">continue here</a>.', 'metzler-webshield' ),
                 esc_url( self::waiting_url() )
             )
         );
@@ -320,9 +347,10 @@ class Metzler_Webshield_Login_Guard {
     }
 
     /**
+     * @param array{code: string, name: string}|null $country Null in the mode "always", which looks up no country
      * @return true|WP_Error
      */
-    private static function start_challenge( WP_User $user, array $country, string $ip ) {
+    private static function start_challenge( WP_User $user, ?array $country, string $ip ) {
         $sent_key = 'mws_lc_sent_' . $user->ID;
         $sent = (int) get_transient( $sent_key );
         if ( $sent >= self::MAX_MAILS_PER_HOUR ) {
@@ -353,7 +381,12 @@ class Metzler_Webshield_Login_Guard {
         $link = add_query_arg( array( 'action' => self::CONFIRM_ACTION, 'challenge' => $key, 'token' => $token ), site_url( 'wp-login.php', 'login' ) );
         if ( ! self::send_confirmation( $user, $challenge, $link ) ) {
             self::log_event( $user, $country, $ip, __( 'refused, the confirmation email could not be sent', 'metzler-webshield' ) );
-            return new WP_Error( 'metzler_webshield_mail_failed', __( 'You are signing in from a new country, but the confirmation email could not be sent. Please contact the site administrator.', 'metzler-webshield' ) );
+            return new WP_Error(
+                'metzler_webshield_mail_failed',
+                $country
+                    ? __( 'You are signing in from a new country, but the confirmation email could not be sent. Please contact the site administrator.', 'metzler-webshield' )
+                    : __( 'The sign-in must be confirmed by email, but the confirmation email could not be sent. Please contact the site administrator.', 'metzler-webshield' )
+            );
         }
 
         set_transient( $sent_key, $sent + 1, HOUR_IN_SECONDS );
@@ -404,17 +437,20 @@ class Metzler_Webshield_Login_Guard {
         ) );
     }
 
+    /** The country line only where one was looked up (not in the mode "always"). */
     private static function sign_in_details( array $challenge ): array {
-        return array(
+        $country = empty( $challenge['country'] ) ? array() : array(
             /* translators: %s: country */
             sprintf( __( 'Country: %s', 'metzler-webshield' ), $challenge['country']['name'] ),
+        );
+        return array_merge( $country, array(
             /* translators: %s: IP address */
             sprintf( __( 'IP address: %s', 'metzler-webshield' ), $challenge['ip'] ),
             /* translators: %s: browser and operating system, e.g. "Chrome on Windows" */
             sprintf( __( 'Browser: %s', 'metzler-webshield' ), self::browser_label( (string) $challenge['browser'] ) ),
             /* translators: %s: date and time */
             sprintf( __( 'Time: %s', 'metzler-webshield' ), self::format_time( (int) $challenge['created'] ) ),
-        );
+        ) );
     }
 
     /**
@@ -467,28 +503,39 @@ class Metzler_Webshield_Login_Guard {
         $switched = function_exists( 'switch_to_user_locale' ) && switch_to_user_locale( $user->ID );
 
         $site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-        /* translators: 1: site name, 2: country */
-        $subject = sprintf( __( '[%1$s] Is this you? Sign-in from %2$s', 'metzler-webshield' ), $site, $challenge['country']['name'] );
+        $country = empty( $challenge['country'] ) ? null : $challenge['country']['name'];
+        $subject = $country
+            /* translators: 1: site name, 2: country */
+            ? sprintf( __( '[%1$s] Is this you? Sign-in from %2$s', 'metzler-webshield' ), $site, $country )
+            /* translators: %s: site name */
+            : sprintf( __( '[%s] Is this you? Please confirm your sign-in', 'metzler-webshield' ), $site );
         $lines = array_merge(
             array(
                 /* translators: %s: user's display name */
                 sprintf( __( 'Hello %s,', 'metzler-webshield' ), $user->display_name ),
                 '',
-                /* translators: %s: site name */
-                sprintf( __( 'someone just signed in to your account on %s with your correct password, from a country you have not signed in from before:', 'metzler-webshield' ), $site ),
+                $country
+                    /* translators: %s: site name */
+                    ? sprintf( __( 'someone just signed in to your account on %s with your correct password, from a country you have not signed in from before:', 'metzler-webshield' ), $site )
+                    /* translators: %s: site name */
+                    : sprintf( __( 'someone just signed in to your account on %s with your correct password:', 'metzler-webshield' ), $site ),
                 '',
             ),
             self::sign_in_details( $challenge ),
             array(
                 '',
-                __( 'Was this you, for example while travelling? Open this link and confirm, the sign-in then continues on its own:', 'metzler-webshield' ),
+                $country
+                    ? __( 'Was this you, for example while travelling? Open this link and confirm, the sign-in then continues on its own:', 'metzler-webshield' )
+                    : __( 'Was this you? Open this link and confirm, the sign-in then continues on its own:', 'metzler-webshield' ),
                 $link,
                 '',
                 __( 'Was it not you? Open the same link and choose "No, that was not me". Someone knows your password, change it right away:', 'metzler-webshield' ),
                 wp_lostpassword_url(),
                 '',
-                /* translators: %s: country */
-                sprintf( __( 'The link is valid for 15 minutes. Once confirmed, sign-ins from %s need no confirmation as long as you sign in from there at least every 90 days.', 'metzler-webshield' ), $challenge['country']['name'] ),
+                $country
+                    /* translators: %s: country */
+                    ? sprintf( __( 'The link is valid for 15 minutes. Once confirmed, sign-ins from %s need no confirmation as long as you sign in from there at least every 90 days.', 'metzler-webshield' ), $country )
+                    : __( 'The link is valid for 15 minutes. This site asks for this confirmation on every sign-in.', 'metzler-webshield' ),
             )
         );
         $sent = wp_mail( $user->user_email, $subject, implode( "\n", $lines ) );
@@ -499,19 +546,24 @@ class Metzler_Webshield_Login_Guard {
         return (bool) $sent;
     }
 
-    private static function log_event( WP_User $user, array $country, string $ip, string $outcome, string $severity = 'info' ): void {
-        Metzler_Webshield_Logger::log(
-            sprintf(
+    private static function log_event( WP_User $user, ?array $country, string $ip, string $outcome, string $severity = 'info' ): void {
+        $message = empty( $country )
+            ? sprintf(
+                /* translators: 1: username, 2: IP address, 3: what happened */
+                __( 'Sign-in of %1$s (IP %2$s) %3$s.', 'metzler-webshield' ),
+                esc_html( $user->user_login ),
+                esc_html( $ip ),
+                esc_html( $outcome )
+            )
+            : sprintf(
                 /* translators: 1: username, 2: country, 3: IP address, 4: what happened */
                 __( 'Sign-in of %1$s from a new country (%2$s, IP %3$s) %4$s.', 'metzler-webshield' ),
                 esc_html( $user->user_login ),
                 esc_html( $country['name'] ),
                 esc_html( $ip ),
                 esc_html( $outcome )
-            ),
-            'login',
-            $severity
-        );
+            );
+        Metzler_Webshield_Logger::log( $message, 'login', $severity );
     }
 
     /**
@@ -545,12 +597,19 @@ class Metzler_Webshield_Login_Guard {
             self::render_dead_end( __( 'This sign-in could not be completed.', 'metzler-webshield' ) );
         }
 
-        $message = '<p class="message">' . sprintf(
-            /* translators: 1: country, 2: masked email address */
-            esc_html__( 'You are signing in from %1$s for the first time. To make sure it is you, we sent an email to %2$s. Open the link in it and confirm the sign-in, this page then continues on its own.', 'metzler-webshield' ),
-            '<strong>' . esc_html( $challenge['country']['name'] ) . '</strong>',
-            '<strong>' . esc_html( Metzler_Webshield_Login::mask_login( $user->user_email ) ) . '</strong>'
-        ) . '</p>';
+        $email = '<strong>' . esc_html( Metzler_Webshield_Login::mask_login( $user->user_email ) ) . '</strong>';
+        $message = '<p class="message">' . ( empty( $challenge['country'] )
+            ? sprintf(
+                /* translators: %s: masked email address */
+                esc_html__( 'To make sure it is you, we sent an email to %s. Open the link in it and confirm the sign-in, this page then continues on its own.', 'metzler-webshield' ),
+                $email
+            )
+            : sprintf(
+                /* translators: 1: country, 2: masked email address */
+                esc_html__( 'You are signing in from %1$s for the first time. To make sure it is you, we sent an email to %2$s. Open the link in it and confirm the sign-in, this page then continues on its own.', 'metzler-webshield' ),
+                '<strong>' . esc_html( $challenge['country']['name'] ) . '</strong>',
+                $email
+            ) ) . '</p>';
 
         login_header( __( 'Confirm sign-in', 'metzler-webshield' ), $message );
         ?>
@@ -610,7 +669,10 @@ class Metzler_Webshield_Login_Guard {
             );
         }
 
-        $details = '<p class="message">' . esc_html__( 'Someone signed in to your account with the correct password from a new country:', 'metzler-webshield' ) . '<br><br>'
+        $intro = empty( $challenge['country'] )
+            ? __( 'Someone signed in to your account with the correct password:', 'metzler-webshield' )
+            : __( 'Someone signed in to your account with the correct password from a new country:', 'metzler-webshield' );
+        $details = '<p class="message">' . esc_html( $intro ) . '<br><br>'
             . implode( '<br>', array_map( 'esc_html', self::sign_in_details( $challenge ) ) ) . '</p>';
         login_header( __( 'Is this you?', 'metzler-webshield' ), $details );
         ?>
@@ -648,7 +710,10 @@ class Metzler_Webshield_Login_Guard {
             self::render_dead_end( Metzler_Webshield_Admin_Approval::pending_message() );
         }
 
-        self::remember_country( $user->ID, $challenge['country'] );
+        // A sign-in confirmed in the mode "always" has no country: it teaches neither the user's nor the site's countries
+        if ( ! empty( $challenge['country'] ) ) {
+            self::remember_country( $user->ID, $challenge['country'] );
+        }
         self::log_event( $user, $challenge['country'], $challenge['ip'], __( 'confirmed through the email', 'metzler-webshield' ), 'success' );
 
         wp_set_auth_cookie( $user->ID, (bool) $challenge['remember'] );
@@ -662,7 +727,8 @@ class Metzler_Webshield_Login_Guard {
     }
 
     public static function render_profile_section( $user ): void {
-        if ( ! $user instanceof WP_User || ! self::is_active() || ! self::is_covered( $user ) ) {
+        // The mode "always" ignores the countries: listing them would suggest they spare a confirmation
+        if ( ! $user instanceof WP_User || ! self::is_active() || ! self::is_covered( $user ) || self::confirms_every_sign_in() ) {
             return;
         }
         $known = self::known_countries( $user->ID );

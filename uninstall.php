@@ -62,6 +62,7 @@ $metzler_webshield_options = array(
 	'metzler_webshield_geo_login',
 	'metzler_webshield_geo_login_scope',
 	'metzler_webshield_geo_login_countries',
+	'metzler_webshield_geo_login_mode',
 	'metzler_webshield_admin_approval',
 	'metzler_webshield_approved_admins',
 	// @selfhosted-start (removed from the WordPress.org build by bin/build.sh)

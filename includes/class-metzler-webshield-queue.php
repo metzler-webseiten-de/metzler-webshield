@@ -379,12 +379,17 @@ class Metzler_Webshield_Queue {
         }
         $geo_login = sanitize_text_field( wp_unslash( $_POST['geo_login'] ) ) === '1' ? '1' : '0';
         $scope = isset( $_POST['geo_scope'] ) ? sanitize_key( wp_unslash( $_POST['geo_scope'] ) ) : 'admins';
+        // A page without the field (older version still open) keeps the mode: it must not turn "always" back into "location"
+        $mode = isset( $_POST['geo_mode'] ) ? sanitize_key( wp_unslash( $_POST['geo_mode'] ) ) : Metzler_Webshield_Login_Guard::mode();
+        $mode = in_array( $mode, Metzler_Webshield_Login_Guard::MODES, true ) ? $mode : Metzler_Webshield_Login_Guard::mode();
         $countries = Metzler_Webshield_Login_Guard::parse_countries( isset( $_POST['geo_countries'] ) ? sanitize_text_field( wp_unslash( $_POST['geo_countries'] ) ) : '' );
         $admin_approval = sanitize_text_field( wp_unslash( $_POST['admin_approval'] ) ) === '1' ? '1' : '0';
         // phpcs:enable
 
-        // Turning the check on: the administrator's own country counts as known, for the site if no list is given
-        if ( '1' === $geo_login && get_option( Metzler_Webshield_Login_Guard::OPTION, '0' ) !== '1' ) {
+        // Turning the location check on: the administrator's own country counts as known, for the site if no list is
+        // given. The mode "always" needs no country, so nothing is looked up until the mode becomes "location".
+        $was_location_check = get_option( Metzler_Webshield_Login_Guard::OPTION, '0' ) === '1' && 'location' === Metzler_Webshield_Login_Guard::mode();
+        if ( '1' === $geo_login && 'location' === $mode && ! $was_location_check ) {
             $here = Metzler_Webshield_Login_Guard::country_of( Metzler_Webshield_Login_Guard::request_ip() );
             if ( $here ) {
                 Metzler_Webshield_Login_Guard::remember_country( get_current_user_id(), $here );
@@ -396,6 +401,7 @@ class Metzler_Webshield_Queue {
 
         update_option( Metzler_Webshield_Login_Guard::OPTION, $geo_login );
         update_option( Metzler_Webshield_Login_Guard::SCOPE_OPTION, in_array( $scope, Metzler_Webshield_Login_Guard::SCOPES, true ) ? $scope : 'admins' );
+        update_option( Metzler_Webshield_Login_Guard::MODE_OPTION, $mode );
         update_option( Metzler_Webshield_Login_Guard::COUNTRIES_OPTION, implode( ', ', $countries ) );
 
         if ( '1' === $admin_approval && get_option( Metzler_Webshield_Admin_Approval::OPTION, '0' ) !== '1' ) {

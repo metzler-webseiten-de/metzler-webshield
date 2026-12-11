@@ -3,7 +3,7 @@ Contributors: metzler-webseiten, metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.4.0
+Stable tag: 2.4.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -84,6 +84,9 @@ Only checksum requests to WordPress.org during scans and an anonymous request fo
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.4.1 =
+* Fixed: Core and plugin files that differ from the WordPress.org original only in their line breaks (CRLF instead of LF or the other way round, e.g. after an FTP upload in ASCII mode or a site migration) are no longer reported as modified. The code is unchanged, so they count as verified originals; the log notes how many files of each plugin were affected. Any other change to such a file is still reported.
 
 = 2.4.0 =
 * Added: The sign-in location check can ask for the email confirmation on every sign-in instead of only for new countries ("Ask for the confirmation" in the settings). Every sign-in of a covered user then waits for the link in the email, also from the home countries, from a private network or while the country lookup is unreachable; no country is looked up and no IP address is sent. Confirmed sign-ins are not remembered as countries. The default stays "Only for sign-ins from a new country", so updating changes nothing.

@@ -73,7 +73,8 @@ class Metzler_Webshield_Scanner_Plugins {
                 
                 if ( isset($checksums_data['files']) && is_array($checksums_data['files']) ) {
                     $plugin_dir = WP_PLUGIN_DIR . '/' . $slug;
-                    
+                    $line_endings = 0;
+
                     // 1. Check if core files are modified
                     foreach ( $checksums_data['files'] as $file_name => $hashes ) {
                         $local_file = $plugin_dir . '/' . $file_name;
@@ -83,13 +84,16 @@ class Metzler_Webshield_Scanner_Plugins {
                             $relative_path = ltrim(str_replace(ABSPATH, '', $local_file), '/\\');
                             $relative_path = str_replace('\\', '/', $relative_path);
                             
-                            if ( Metzler_Webshield_Scanner_Core::hash_matches( $hashes['md5'] ?? null, $actual_hash ) ) {
+                            $line_endings_only = false;
+                            if ( Metzler_Webshield_Scanner_Core::hash_matches( $hashes['md5'] ?? null, $actual_hash )
+                                || ( $line_endings_only = Metzler_Webshield_Scanner_Core::matches_except_line_endings( $hashes['md5'] ?? null, $local_file ) ) ) {
                                 if ( Metzler_Webshield_Scanner_Core::is_executable_file( $file_name ) ) {
                                     $verified[$relative_path] = $actual_hash;
                                 }
+                                $line_endings += (int) $line_endings_only;
                                 continue;
                             }
-                            
+
                             if ( ! in_array($relative_path, $whitelist, true) ) {
                                 $actions = '<br><button type="button" class="button button-small metzler-webshield-q-safe" data-path="'.esc_attr($relative_path).'">' . esc_html__('Mark as safe', 'metzler-webshield') . '</button> ';
                                 $actions .= '<button type="button" class="button button-small button-primary metzler-webshield-q-move" data-path="'.esc_attr($relative_path).'" style="background:#d63638;border-color:#d63638;">' . esc_html__('Move to quarantine', 'metzler-webshield') . '</button>';
@@ -100,7 +104,11 @@ class Metzler_Webshield_Scanner_Plugins {
                             }
                         }
                     }
-                    
+                    if ( $line_endings > 0 ) {
+                        /* translators: 1: number of files, 2: plugin name */
+                        Metzler_Webshield_Logger::log(sprintf( _n( '%1$d file of plugin %2$s differs from WordPress.org only in its line breaks (harmless, usually caused by an FTP upload in ASCII mode).', '%1$d files of plugin %2$s differ from WordPress.org only in their line breaks (harmless, usually caused by an FTP upload in ASCII mode).', $line_endings, 'metzler-webshield' ), $line_endings, $name ), "plugins", "info");
+                    }
+
                     // 2. Check for rogue files not in checksums
                     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($plugin_dir, FilesystemIterator::SKIP_DOTS));
                     foreach ( $iterator as $file ) {
@@ -181,7 +189,8 @@ class Metzler_Webshield_Scanner_Plugins {
             if ( ! is_file($local_file) ) continue;
 
             $actual_hash = md5_file($local_file);
-            if ( Metzler_Webshield_Scanner_Core::hash_matches( $hashes['md5'] ?? null, $actual_hash ) ) {
+            if ( Metzler_Webshield_Scanner_Core::hash_matches( $hashes['md5'] ?? null, $actual_hash )
+                || Metzler_Webshield_Scanner_Core::matches_except_line_endings( $hashes['md5'] ?? null, $local_file ) ) {
                 $relative_path = str_replace('\\', '/', ltrim(str_replace(ABSPATH, '', $local_file), '/\\'));
                 $verified[$relative_path] = $actual_hash;
                 $count++;

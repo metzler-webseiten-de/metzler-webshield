@@ -80,6 +80,11 @@ plant_inert() {
 
 echo "::group::Scan the clean site"
 plant_inert before
+# FTP uploads in ASCII mode change only the line breaks: CRLF in an LF plugin and an LF core file,
+# LF in a plugin wp.org ships with CRLF. None of it is a modification.
+wp plugin install image-map-hotspots --quiet
+sed -i 's/$/\r/' wp-content/plugins/akismet/class.akismet.php wp-includes/class-wp-error.php
+find wp-content/plugins/image-map-hotspots -type f \( -name '*.php' -o -name '*.css' -o -name '*.js' -o -name '*.txt' \) -exec sed -i 's/\r$//' {} +
 # The first scan creates the FIM baseline, the second one compares against it
 scan
 plant_inert after

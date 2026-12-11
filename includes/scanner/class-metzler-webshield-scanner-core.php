@@ -60,8 +60,9 @@ class Metzler_Webshield_Scanner_Core {
         
         if ( $step === 'process' ) {
             $index = isset($payload['index']) ? intval($payload['index']) : 0;
-            $batch_size = 200; 
-            
+            $line_endings = isset($payload['line_endings']) ? intval($payload['line_endings']) : 0;
+            $batch_size = 200;
+
             $checksums = get_transient( 'metzler_webshield_core_checksums' );
             if ( ! $checksums ) {
                 Metzler_Webshield_Logger::log(__("Error: Checksums lost in cache.", "metzler-webshield"), "core", "error");
@@ -99,7 +100,12 @@ class Metzler_Webshield_Scanner_Core {
                     Metzler_Webshield_Logger::log(sprintf( __('Core file matches the English WordPress package instead of the installed language package (harmless, usually caused by an update via the English package): %s', 'metzler-webshield'), esc_html($file) ), "core", "info");
                     continue;
                 }
-                
+
+                if ( self::matches_except_line_endings( array_merge( (array) $checksums[$file], (array) ( $en_checksums[$file] ?? array() ) ), $abs_path ) ) {
+                    $line_endings++;
+                    continue;
+                }
+
                 // Files shipped only with the language package (e.g. liesmich.html) are never executed
                 if ( ! empty($en_checksums) && ! isset($en_checksums[$file]) && ! self::is_executable_file( $file ) ) {
                     /* translators: %s: file path */
@@ -116,6 +122,10 @@ class Metzler_Webshield_Scanner_Core {
             }
             
             if ( $end >= $total ) {
+                if ( $line_endings > 0 ) {
+                    /* translators: %d: number of files */
+                    Metzler_Webshield_Logger::log(sprintf( _n( '%d core file differs from WordPress.org only in its line breaks (harmless, usually caused by an FTP upload in ASCII mode).', '%d core files differ from WordPress.org only in their line breaks (harmless, usually caused by an FTP upload in ASCII mode).', $line_endings, 'metzler-webshield' ), $line_endings ), "core", "info");
+                }
                 return array(
                     'complete' => false,
                     'next_payload' => array('step' => 'unknown'),
@@ -125,7 +135,7 @@ class Metzler_Webshield_Scanner_Core {
 
             return array(
                 'complete' => false,
-                'next_payload' => array('step' => 'process', 'index' => $end),
+                'next_payload' => array('step' => 'process', 'index' => $end, 'line_endings' => $line_endings),
                 /* translators: 1: current index, 2: total files */
                 'message' => sprintf(__('Checking core files (%1$d/%2$d)...', 'metzler-webshield'), $end, $total)
             );
@@ -207,6 +217,30 @@ class Metzler_Webshield_Scanner_Core {
             return in_array($actual, $expected, true);
         }
         return is_string($expected) && $expected === $actual;
+    }
+
+    /**
+     * Whether the file is the original with other line breaks (CRLF instead of LF or the other way round),
+     * as FTP uploads in ASCII mode, migration tools and Git checkouts leave them. Only a carriage return
+     * before a line feed differs then, which changes no code. Call it after hash_matches() failed.
+     */
+    public static function matches_except_line_endings( $expected, string $path ): bool {
+        $size = @filesize($path);
+        if ( ! $size || $size > 5 * MB_IN_BYTES ) {
+            return false;
+        }
+        $content = @file_get_contents($path);
+        if ( ! is_string($content) || ! str_contains($content, "\n") ) {
+            return false;
+        }
+
+        $lf = str_replace("\r\n", "\n", $content);
+        foreach ( array( $lf, str_replace("\n", "\r\n", $lf) ) as $variant ) {
+            if ( $variant !== $content && self::hash_matches( $expected, md5($variant) ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

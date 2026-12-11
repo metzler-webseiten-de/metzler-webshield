@@ -323,7 +323,8 @@ class Metzler_Webshield_Scanner_Files {
                 return true;
             }
         }
-        return false;
+        $all_hashes = array_merge( ...array_map( function ( $hashes ) { return (array) $hashes; }, $expected ) );
+        return Metzler_Webshield_Scanner_Core::matches_except_line_endings( $all_hashes, $full_path );
     }
 
     private function get_all_directories($base) {

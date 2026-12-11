@@ -64,8 +64,16 @@ if ( $mode === 'clean' ) {
             $messages[] = "[finding] $finding";
         }
     }
+    // inside.sh changed the line breaks of these before the scan: no false positive, but noticed
+    $line_breaks = $wpdb->get_col( "SELECT message FROM {$wpdb->prefix}metzler_webshield_logs WHERE severity = 'info' AND message LIKE '%only in %line breaks%'" );
+    foreach ( array( 'core file', 'plugin Akismet', 'plugin Image Hotspot' ) as $source ) {
+        if ( ! array_filter( $line_breaks, function ( $message ) use ( $source ) { return strpos( $message, $source ) !== false; } ) ) {
+            echo "::error::Changed line breaks not recognised: $source\n";
+            $messages[] = "[line breaks] $source";
+        }
+    }
     if ( empty( $messages ) ) {
-        WP_CLI::success( 'Clean site: no warnings or errors.' );
+        WP_CLI::success( 'Clean site: no warnings or errors, changed line breaks recognised.' );
         return;
     }
     foreach ( $messages as $message ) {

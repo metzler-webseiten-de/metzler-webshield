@@ -1,0 +1,7 @@
+<?php
+// Metzler Webshield e2e sample (inert): code run from a temporary file that is deleted right away
+if ( false ) {
+    $e2e_file = '/nonexistent/.e2e';
+    include $e2e_file;
+    @unlink( $e2e_file );
+}

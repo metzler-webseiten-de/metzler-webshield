@@ -1,0 +1,6 @@
+<?php
+// Metzler Webshield e2e sample (inert): request data run as PHP code
+if ( false ) {
+    $e2e_code = (string) $_POST['e2e'];
+    eval( "?>" . $e2e_code );
+}

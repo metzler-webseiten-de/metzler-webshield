@@ -75,7 +75,13 @@ class Metzler_Webshield_Scanner_Files {
                 'eval-gzinflate-base64' => array( 'eval\s*\(\s*gzinflate\s*\(\s*base64_decode', __('Compressed Base64 backdoor', 'metzler-webshield') ),
                 // 3. Campaign signatures (lock360 backdoor)
                 'lock360-split-name' => array( '["\'][.]["\']\s*[.]\s*["\']ht[a]ccess["\']|["\']robots["\']\s*[.]\s*["\'][.]txt["\']', __('Split .htaccess/robots.txt file name to evade scanners (lock360 backdoor)', 'metzler-webshield') ),
-                'lock360-curl-ua' => array( 'CURLOPT_USERAGENT\s*,\s*["\'][a-z0-9]["\']\s*\)', __('Single character cURL user agent of a remote controlled backdoor (lock360)', 'metzler-webshield') )
+                'lock360-curl-ua' => array( 'CURLOPT_USERAGENT\s*,\s*["\'][a-z0-9]["\']\s*\)', __('Single character cURL user agent of a remote controlled backdoor (lock360)', 'metzler-webshield') ),
+                // 4. Generated backdoors with random names (a POST field decoded into code, written to a hidden temp file,
+                //    included and deleted) and the one-shot tools sent through them
+                'request-char-decoder' => array( 'chr\s*\((?:\s*\()*\s*\(int\)\s*\\$\w+\s*\)\s*-\s*ord\s*\(', __('Request data decoded character by character into code (remote controlled backdoor)', 'metzler-webshield') ),
+                'temp-include-unlink' => array( 'include(?:_once)?\s*\(?\s*(\\$\w+)\s*\)?\s*;\s*@?\s*unlink\s*\(\s*\1\s*\)', __('Code written to a temporary file, run and deleted right away (dropper heuristic)', 'metzler-webshield') ),
+                'eval-input-closing-tag' => array( '^(?=.*\\$_(?:POST|REQUEST|COOKIE)\b).*eval\s*\(\s*["\']\?>["\']\s*\.\s*\\$\w+', __('Request data run as PHP code (remote controlled backdoor)', 'metzler-webshield') ),
+                'backdoor-tool-exit' => array( 'die\s*\(\s*["\']!(?:end|ended|success)!["\']\s*\)', __('Exit marker of a backdoor tool that reports its result to the attacker', 'metzler-webshield') )
             );
             
             for ( $i = $index; $i < $end; $i++ ) {
@@ -148,6 +154,14 @@ class Metzler_Webshield_Scanner_Files {
                             }
                         }
                         
+                        // Rule 2b: PHP code in a hidden file without PHP extension (.lock, .created, .db_convert):
+                        // backdoor tools hide there, another file includes them
+                        if ( !$threat_found && self::is_hidden_php($full_path, $basename, $ext) ) {
+                            $threat_found = true;
+                            $threat_rule = 'hidden-php';
+                            $threat_reason = __('Hidden file with PHP code, disguised as a lock or data file (tool of a remote controlled backdoor).', 'metzler-webshield');
+                        }
+
                         // Rule 3: Scan PHP files (anywhere) for malware heuristics
                         if ( !$threat_found && in_array($ext, array('php', 'phtml', 'php5')) && ! $this->is_verified_original( $relative_path, $full_path, $core_checksums, $core_checksums_en, $plugin_verified ) ) {
                             
@@ -217,6 +231,32 @@ class Metzler_Webshield_Scanner_Files {
                 return ! preg_match( '/handler|rewrite|<allow\s/i', $content );
         }
         return false;
+    }
+
+    /**
+     * A hidden file (name starting with a dot) without PHP extension that starts with PHP code, like the
+     * .lock, .created and .db_convert tools a backdoor drops and includes. The web server never runs them
+     * directly, so legitimate code has no reason to live there. Checks only the first bytes.
+     * WordPress' own .maintenance file is fine as long as it only sets $upgrading, and so is the
+     * PHP-CS-Fixer configuration (.php_cs, .php_cs.dist) that libraries in vendor folders ship.
+     */
+    private static function is_hidden_php( string $path, string $basename, string $ext ): bool {
+        if ( ! str_starts_with( $basename, '.' ) || in_array( $ext, array( 'php', 'phtml', 'php5' ), true )
+            || in_array( $basename, array( '.htaccess', '.user.ini' ), true ) ) {
+            return false;
+        }
+        $head = (string) @file_get_contents( $path, false, null, 0, 512 ); // phpcs:ignore
+        if ( ! preg_match( '/\A(?:\xEF\xBB\xBF)?\s*<\?(?:php\b|=)/i', $head ) ) {
+            return false;
+        }
+        if ( $basename === '.maintenance' ) {
+            return ! preg_match( '/\A<\?php\s+\$upgrading\s*=\s*\d+;\s*(?:\?>\s*)?\z/', $head ); // Longer than 512 bytes is no core file either
+        }
+        if ( in_array( $basename, array( '.php_cs', '.php_cs.dist' ), true ) ) {
+            $config = (string) @file_get_contents( $path, false, null, 0, 64 * 1024 ); // phpcs:ignore
+            return ! preg_match( '/\bPhpCsFixer\\\\(?:Config|Finder)\b/', $config ) || preg_match( '/\$_(?:POST|GET|REQUEST|COOKIE|SERVER)\b|\b(?:eval|assert|system|exec|shell_exec|passthru|popen|proc_open|unlink|file_put_contents|fwrite|curl_exec)\s*\(/i', $config );
+        }
+        return true;
     }
 
     /**

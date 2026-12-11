@@ -1,0 +1,8 @@
+<?php
+// Metzler Webshield e2e sample (inert): decoder loop of generated backdoors that turn a POST field into code
+if ( false ) {
+    $e2e_code = '';
+    foreach ( explode( '.', (string) $_POST['e2e'] ) as $e2e_i => $e2e_n ) {
+        $e2e_code .= chr( ( ( ( (int) $e2e_n ) - ord( 'x' ) - ( $e2e_i % 10 ) ) ^ 1 ) & 255 );
+    }
+}

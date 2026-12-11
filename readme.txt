@@ -3,7 +3,7 @@ Contributors: metzler-webseiten, metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.4.1
+Stable tag: 2.4.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -84,6 +84,11 @@ Only checksum requests to WordPress.org during scans and an anonymous request fo
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.4.2 =
+* Added: Detection of generated backdoors that change every variable name, key and file name per copy: they decode a POST field character by character into PHP code, write it to a hidden temporary file, include it and delete it right away. Three independent signatures (the decoder loop, run-and-delete of a temporary file, request data run through eval) catch each copy.
+* Added: Hidden files without PHP extension that contain PHP code (e.g. `.lock`, `.created`, `.db_convert` in `wp-content` or `mu-plugins`) are reported. Backdoors drop their one-shot tools there: probes for writable theme files, lists of the attacker's other backdoors and cleanup scripts. WordPress' own `.maintenance` file is not affected.
+* Added: The result markers these tools print for the attacker (`die('!ended!')` and similar) are detected in PHP files as well.
 
 = 2.4.1 =
 * Fixed: Core and plugin files that differ from the WordPress.org original only in their line breaks (CRLF instead of LF or the other way round, e.g. after an FTP upload in ASCII mode or a site migration) are no longer reported as modified. The code is unchanged, so they count as verified originals; the log notes how many files of each plugin were affected. Any other change to such a file is still reported.

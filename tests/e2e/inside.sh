@@ -67,7 +67,8 @@ scan() {
 # Plugin data files from inert.txt: those marked "before" exist when the FIM baseline is built
 plant_inert() {
     while IFS="|" read -r sample target when; do
-        sample="${sample// /}"; target="${target// /}"; when="${when// /}"
+        # A Windows checkout (core.autocrlf) ends every line with CR
+        sample="${sample// /}"; target="${target// /}"; when="${when// /}"; when="${when//$'\r'/}"
         [[ -z "$sample" || "$sample" == \#* ]] && continue
         if [[ "$1" == "$when" ]]; then
             mkdir -p "$(dirname "$target")"
@@ -104,13 +105,17 @@ wp option update metzler_webshield_enable_telemetry 1 --quiet
 echo "::group::Plant samples and scan again"
 wp eval 'global $wpdb; $wpdb->query("TRUNCATE TABLE {$wpdb->prefix}metzler_webshield_logs");'
 while IFS="|" read -r sample target expected; do
-    sample="${sample// /}"; target="${target// /}"
+    sample="${sample// /}"; target="${target// /}"; target="${target//$'\r'/}"
     [[ -z "$sample" || "$sample" == \#* ]] && continue
     [[ "$sample" == @* && "$sample" != "@append" ]] || mkdir -p "$(dirname "$target")"
     if [[ "$sample" == "@append" ]]; then
         echo "// e2e: modified copy" >> "$target"
     elif [[ "$sample" == "@plugin-install" ]]; then
         wp plugin install "$target" --quiet < /dev/null
+    elif [[ "$sample" == "@option" ]]; then
+        wp option update "$target" "$(cat "$E2E/samples/db-injection.txt")" --quiet < /dev/null
+    elif [[ "$sample" == "@post" ]]; then
+        wp post create --user=1 --post_title="$target" --post_status=publish --post_content="$(cat "$E2E/samples/db-spam-links.txt")" --quiet < /dev/null
     elif [[ "$sample" == "@user-cap" ]]; then
         # A given password keeps WP-CLI from printing the generated one into the log
         wp user create "$target" "$target@example.com" --role=editor --user_pass="$(head -c 18 /dev/urandom | base64)" --quiet < /dev/null

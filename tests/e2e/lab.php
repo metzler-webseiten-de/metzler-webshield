@@ -59,7 +59,7 @@ echo "sent: $path as ticket $ticket\n";
 $requests = array();
 Metzler_Webshield_Findings::sync_lab_status();
 $verify_signed( $requests[0] );
-if ( ! in_array( $path, (array) get_option( 'metzler_webshield_whitelist', array() ), true ) ) $fail( 'A clean lab result did not mark the file as safe.' );
+if ( ! Metzler_Webshield_Findings::is_ignored( $path ) ) $fail( 'A clean lab result did not mark the file as safe.' );
 echo "clean result: $path marked as safe\n";
 
 // 4. Automatic submission: hash, path and plugin version first, contents only of reported files after the owner's choice

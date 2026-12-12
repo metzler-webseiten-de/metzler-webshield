@@ -37,9 +37,8 @@ class Metzler_Webshield_Scanner_Plugins {
             
             $total = count($plugins);
             $end = min($index + $batch_size, $total);
+            $checked = 0;
             
-            $whitelist = get_option('metzler_webshield_whitelist', array());
-            if ( ! is_array($whitelist) ) $whitelist = array();
             
             // PHP files matching wp.org are skipped by the heuristic file scanner
             $verified = get_transient( 'metzler_webshield_plugin_verified' );
@@ -80,6 +79,7 @@ class Metzler_Webshield_Scanner_Plugins {
                         $local_file = $plugin_dir . '/' . $file_name;
                         
                         if ( file_exists($local_file) ) {
+                            $checked++;
                             $actual_hash = md5_file($local_file);
                             $relative_path = ltrim(str_replace(ABSPATH, '', $local_file), '/\\');
                             $relative_path = str_replace('\\', '/', $relative_path);
@@ -94,9 +94,15 @@ class Metzler_Webshield_Scanner_Plugins {
                                 continue;
                             }
 
-                            if ( ! in_array($relative_path, $whitelist, true) ) {
+                            // Documentation is edited by translators and deploy tools and never runs
+                            if ( preg_match( '#(^|/)(readme|changelog|changes|license)\.(txt|md)$#i', $file_name ) ) {
+                                continue;
+                            }
+
+                            if ( ! Metzler_Webshield_Findings::is_ignored( $relative_path ) ) {
                                 $actions = '<br><button type="button" class="button button-small metzler-webshield-q-safe" data-path="'.esc_attr($relative_path).'">' . esc_html__('Mark as safe', 'metzler-webshield') . '</button> ';
                                 $actions .= '<button type="button" class="button button-small button-primary metzler-webshield-q-move" data-path="'.esc_attr($relative_path).'" style="background:#d63638;border-color:#d63638;">' . esc_html__('Move to quarantine', 'metzler-webshield') . '</button>';
+                                $actions .= Metzler_Webshield_Originals::buttons( $relative_path );
                                 $actions .= Metzler_Webshield_Findings::lab_button( $relative_path );
                                 /* translators: 1: plugin name, 2: file name, 3: action buttons */
                                 Metzler_Webshield_Logger::log(sprintf( __('Plugin file modified: %1$s -> %2$s%3$s', 'metzler-webshield'), $name, esc_html($file_name), $actions ), "plugins", "error");
@@ -118,10 +124,11 @@ class Metzler_Webshield_Scanner_Plugins {
                             $relative_path = str_replace('\\', '/', $relative_path); // normalize for WP API
                             
                             if ( isset($checksums_data['files'][$relative_path]) ) continue;
+                            $checked++;
                             
                             $full_relative = ltrim(str_replace(ABSPATH, '', $local_file), '/\\');
                             $full_relative = str_replace('\\', '/', $full_relative);
-                            if ( in_array($full_relative, $whitelist, true) ) continue;
+                            if ( Metzler_Webshield_Findings::is_ignored( $full_relative ) ) continue;
                             
                             if ( Metzler_Webshield_Scanner_Files::is_protection_file( $local_file ) ) {
                                 /* translators: 1: plugin name, 2: file name */
@@ -151,11 +158,12 @@ class Metzler_Webshield_Scanner_Plugins {
             
             if ( $end >= $total ) {
                 Metzler_Webshield_Logger::log(__("Plugin signature check completed.", "metzler-webshield"), "plugins", "success");
-                return array('complete' => true, 'message' => __('Plugin scan completed', 'metzler-webshield'));
+                return array('complete' => true, 'checked' => $checked, 'message' => __('Plugin scan completed', 'metzler-webshield'));
             }
             
             return array(
                 'complete' => false,
+                'checked' => $checked,
                 'next_payload' => array('step' => 'process', 'plugins' => $plugins, 'index' => $end),
                 /* translators: 1: current index, 2: total plugins */
                 'message' => sprintf(__('Checking plugins (%1$d/%2$d)...', 'metzler-webshield'), $end, $total)

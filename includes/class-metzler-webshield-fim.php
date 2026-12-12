@@ -1,6 +1,12 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) exit;
 class Metzler_Webshield_FIM {
+
+    /** Version of what FIM watches, see upgrade_scope(). 3: whole WordPress directory, all PHP extensions. */
+    const SCOPE = '3';
+
+    /** Extensions a web server may run as PHP. */
+    const EXTENSIONS = array( 'php', 'phtml', 'php3', 'php4', 'php5', 'php7', 'php8', 'phar', 'pht', 'phps', 'inc' );
     
     public static function create_table(): void {
         global $wpdb;
@@ -50,6 +56,7 @@ class Metzler_Webshield_FIM {
                     $paths[] = $result['destination'];
                     // Before the refresh, the baseline still knows whether the directory existed
                     $this->log_install( $type, $result['destination'], $this->in_baseline($result['destination']) );
+                    self::remember_component( $result['destination'] );
                 }
             } else {
                 // Single updates pass 'plugin'/'theme', bulk updates 'plugins'/'themes'
@@ -99,7 +106,7 @@ class Metzler_Webshield_FIM {
             $wpdb->query( $wpdb->prepare( "DELETE FROM $table_name WHERE file_path = %s OR file_path LIKE %s", $relative, $wpdb->esc_like($relative) . '/%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
             $files = is_dir($path) ? $this->get_all_php_files($path) : array();
-            if ( is_file($path) && strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'php' ) {
+            if ( is_file($path) && self::is_monitored_name($path) ) {
                 $files[] = $path;
             }
             foreach ( $files as $file ) {
@@ -144,16 +151,76 @@ class Metzler_Webshield_FIM {
     }
 
     private function in_baseline( string $path ): bool {
+        // Plugin and theme directories are remembered, their files may be missing from the baseline (wordpress.org plugins)
+        $relative = self::relative_path( untrailingslashit( wp_normalize_path($path) ) );
+        $known = self::known_components();
+        if ( isset( $known[ $relative ] ) ) return true;
+
         global $wpdb;
         $table_name = $wpdb->prefix . 'metzler_webshield_fim'; // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
         $relative = self::relative_path( untrailingslashit( wp_normalize_path($path) ) );
         return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $table_name WHERE file_path LIKE %s LIMIT 1", $wpdb->esc_like($relative) . '/%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
     }
 
-    private static function relative_path( string $file ): string {
+    /**
+     * Plugin and theme directories that existed at the baseline or were installed since, to tell a manual
+     * update (an uploaded package replacing an installed plugin) from a new install.
+     */
+    private static function known_components(): array {
+        $known = get_option( 'metzler_webshield_fim_components', null );
+        if ( is_array( $known ) ) return $known;
+
+        $known = array();
+        foreach ( self::component_roots() as $dir ) {
+            foreach ( (array) glob( $dir . '/*', GLOB_ONLYDIR ) as $sub ) {
+                $known[ self::relative_path( (string) $sub ) ] = 1;
+            }
+        }
+        update_option( 'metzler_webshield_fim_components', $known, false );
+        return $known;
+    }
+
+    private static function remember_component( string $path ): void {
+        $known = self::known_components();
+        $known[ self::relative_path( untrailingslashit( wp_normalize_path( $path ) ) ) ] = 1;
+        update_option( 'metzler_webshield_fim_components', $known, false );
+    }
+
+    /**
+     * Path relative to the WordPress directory, the same key the other scanners and "Mark as safe" use.
+     * A wp-content directory outside of it keeps the old "wp-content/..." keys.
+     */
+    public static function relative_path( string $file ): string {
         $normalized_file = wp_normalize_path($file);
+        $root = trailingslashit( wp_normalize_path(ABSPATH) );
+        if ( str_starts_with( $normalized_file, $root ) ) {
+            return substr( $normalized_file, strlen($root) );
+        }
         $normalized_content = wp_normalize_path(WP_CONTENT_DIR);
         return 'wp-content/' . ltrim(str_ireplace($normalized_content, '', $normalized_file), '/');
+    }
+
+    /**
+     * Directories FIM walks: the whole WordPress directory, and wp-content when it lives elsewhere.
+     */
+    public static function roots(): array {
+        $roots = array( untrailingslashit( wp_normalize_path(ABSPATH) ) );
+        $content = untrailingslashit( wp_normalize_path(WP_CONTENT_DIR) );
+        if ( ! str_starts_with( $content . '/', $roots[0] . '/' ) ) {
+            $roots[] = $content;
+        }
+        return $roots;
+    }
+
+    /**
+     * All files FIM watches.
+     */
+    public static function all_monitored_files(): array {
+        $files = array();
+        foreach ( self::roots() as $root ) {
+            $files = array_merge( $files, self::monitored_php_files( $root ) );
+        }
+        return array_values( array_unique( $files ) );
     }
 
     public function build_baseline(): int {
@@ -162,8 +229,7 @@ class Metzler_Webshield_FIM {
         global $wpdb;
         $table_name = $wpdb->prefix . 'metzler_webshield_fim'; // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-        $wp_content = WP_CONTENT_DIR;
-        $files = $this->get_all_php_files($wp_content);
+        $files = self::all_monitored_files();
 
         $wpdb->query("TRUNCATE TABLE $table_name"); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
@@ -183,6 +249,9 @@ class Metzler_Webshield_FIM {
         $wpdb->query("COMMIT"); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter
         
         update_option('metzler_webshield_fim_last_baseline', current_time('mysql'));
+        update_option('metzler_webshield_fim_scope', self::SCOPE, false);
+        delete_option('metzler_webshield_fim_components');
+        self::known_components();
         return count($files);
     }
     
@@ -209,22 +278,107 @@ class Metzler_Webshield_FIM {
     }
     
     private function get_all_php_files($base): array {
+        return self::monitored_php_files( (string) $base );
+    }
+
+    /**
+     * Plugin and theme directories, to tell a new install from an update.
+     */
+    public static function component_roots(): array {
+        $dirs = array( WP_PLUGIN_DIR, get_theme_root() );
+        foreach ( (array) ( $GLOBALS['wp_theme_directories'] ?? array() ) as $dir ) {
+            $dirs[] = $dir;
+        }
+        $never = array( untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ), untrailingslashit( wp_normalize_path( ABSPATH ) ) );
+        $dirs  = array_map( function ( $dir ) {
+            return untrailingslashit( wp_normalize_path( (string) $dir ) );
+        }, $dirs );
+        return array_values( array_diff( array_unique( $dirs ), $never ) );
+    }
+
+    /**
+     * Directories FIM leaves to the core check, which compares them with the official WordPress checksums
+     * and reports every file that does not belong there.
+     */
+    public static function excluded_dirs(): array {
+        $root = untrailingslashit( wp_normalize_path(ABSPATH) );
+        return array( $root . '/wp-admin', $root . '/wp-includes' );
+    }
+
+    /**
+     * Files FIM watches: everything a web server may execute as PHP. Configuration files like .htaccess are
+     * left to the file scanner, which knows the dangerous directives; plugins rewrite them all the time.
+     */
+    public static function is_monitored_name( string $path ): bool {
+        $ext = strtolower( pathinfo( $path, PATHINFO_EXTENSION ) );
+        return in_array( $ext, self::EXTENSIONS, true );
+    }
+
+    /**
+     * Core files in the WordPress directory itself: the core check compares them with the official
+     * checksums and reports unknown wp-*.php files, the config check watches wp-config.php.
+     */
+    private static function is_core_root_file( string $path ): bool {
+        $path = wp_normalize_path($path);
+        if ( dirname($path) !== untrailingslashit( wp_normalize_path(ABSPATH) ) ) return false;
+        $name = strtolower( basename($path) );
+        return in_array( $name, array( 'index.php', 'xmlrpc.php' ), true ) || str_starts_with( $name, 'wp-' );
+    }
+
+    /**
+     * Executable files below $base that FIM watches, without descending into the excluded directories.
+     */
+    public static function monitored_php_files( string $base ): array {
         $files = array();
         if ( ! is_dir($base) ) return $files;
-        
+
+        $excluded = self::excluded_dirs();
+        foreach ( $excluded as $dir ) {
+            $normalized_base = untrailingslashit( wp_normalize_path( $base ) );
+            if ( $normalized_base === $dir || str_starts_with( $normalized_base . '/', $dir . '/' ) ) return $files;
+        }
+
         try {
-            $iterator = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS),
-                RecursiveIteratorIterator::SELF_FIRST
-            );
-            
+            $directory = new RecursiveDirectoryIterator( $base, FilesystemIterator::SKIP_DOTS );
+            $filter = new RecursiveCallbackFilterIterator( $directory, function ( $current ) use ( $excluded ) {
+                if ( $current->isDir() ) {
+                    return ! in_array( untrailingslashit( wp_normalize_path( $current->getPathname() ) ), $excluded, true );
+                }
+                return true;
+            } );
+            $iterator = new RecursiveIteratorIterator( $filter );
+
             foreach ( $iterator as $path ) {
-                if ( $path->isFile() && strtolower($path->getExtension()) === 'php' && ! Metzler_Webshield_Storage::is_own_file($path->getPathname()) ) {
+                if ( $path->isFile() && self::is_monitored_name( $path->getFilename() ) && ! self::is_core_root_file( $path->getPathname() ) && ! Metzler_Webshield_Storage::is_own_file($path->getPathname()) ) {
                     $files[] = $path->getPathname();
                 }
             }
         } catch (Exception $e) {}
-        
+
         return $files;
+    }
+
+    /**
+     * Earlier versions watched only .php files in wp-content outside the plugin and theme folders. When the
+     * scope grows, the files in the new area are added to the baseline once as they are now, like at the
+     * first scan; otherwise every one of them would be reported as new. They are still searched for malware.
+     *
+     * @return int Number of files added.
+     */
+    public static function upgrade_scope(): int {
+        if ( get_option( 'metzler_webshield_fim_scope' ) === self::SCOPE ) return 0;
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'metzler_webshield_fim'; // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $known = array_flip( (array) $wpdb->get_col( "SELECT file_path FROM $table_name" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $added = 0;
+        foreach ( self::all_monitored_files() as $file ) {
+            $relative = self::relative_path( $file );
+            if ( isset( $known[ $relative ] ) ) continue;
+            // Never overwrite a row: a changed file must still be reported
+            $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $table_name (path_hash, file_path, file_hash, updated_at) VALUES (%s, %s, %s, %s)", md5( $relative ), $relative, (string) md5_file( $file ), current_time( 'mysql' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+            $added++;
+        }
+        update_option( 'metzler_webshield_fim_scope', self::SCOPE, false );
+        return $added;
     }
 }

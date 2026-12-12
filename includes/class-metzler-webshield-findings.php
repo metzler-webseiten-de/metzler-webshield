@@ -24,9 +24,102 @@ class Metzler_Webshield_Findings {
     const LAB_DAILY_LIMIT     = 10;
     const SAMPLE_MAX_SIZE     = 2 * 1024 * 1024;
 
+    /** Path or database key => SHA-256 of the content the site owner marked as safe. */
+    const IGNORED_OPTION = 'metzler_webshield_ignored';
+
+    /** Up to 2.4: paths skipped by every scanner for good, whatever was written into them later. */
+    const LEGACY_WHITELIST_OPTION = 'metzler_webshield_whitelist';
+
+    private static $ignored = null;
+
+    /**
+     * Name of the scanner module a finding comes from (the log type it was written with).
+     */
+    public static function module_label( string $type ): string {
+        $labels = array(
+            'updates'         => __( 'Updates', 'metzler-webshield' ),
+            'plugins'         => __( 'Plugins & themes', 'metzler-webshield' ),
+            'install'         => __( 'Plugins & themes', 'metzler-webshield' ),
+            'core'            => __( 'WordPress core', 'metzler-webshield' ),
+            'files'           => __( 'Malware', 'metzler-webshield' ),
+            'fim'             => __( 'Changed file', 'metzler-webshield' ),
+            'database'        => __( 'Database', 'metzler-webshield' ),
+            'config'          => __( 'Configuration', 'metzler-webshield' ),
+            'vulnerabilities' => __( 'Vulnerability', 'metzler-webshield' ),
+            'lab'             => __( 'Lab', 'metzler-webshield' ),
+            'login'           => __( 'Sign-in', 'metzler-webshield' ),
+        );
+        return $labels[ $type ] ?? ucfirst( $type );
+    }
+
     private static function table(): string {
         global $wpdb;
         return $wpdb->prefix . 'metzler_webshield_findings';
+    }
+
+    /**
+     * "Mark as safe" holds only for the content that was checked: once a file (or database value) changes,
+     * it is reported again. A path whitelist would hide a backdoor written into a file accepted earlier.
+     */
+    private static function ignored(): array {
+        if ( null !== self::$ignored ) return self::$ignored;
+
+        $ignored = get_option( self::IGNORED_OPTION, array() );
+        $ignored = is_array( $ignored ) ? $ignored : array();
+
+        // Paths accepted before 2.5 keep their current content, a later change is reported again
+        $legacy = get_option( self::LEGACY_WHITELIST_OPTION, null );
+        if ( is_array( $legacy ) ) {
+            foreach ( $legacy as $path ) {
+                $path = ltrim( str_replace( '\\', '/', (string) $path ), '/' );
+                $hash = self::content_hash( $path );
+                if ( '' !== $path && null !== $hash && ! isset( $ignored[ $path ] ) ) {
+                    $ignored[ $path ] = $hash;
+                }
+            }
+            update_option( self::IGNORED_OPTION, $ignored, false );
+            delete_option( self::LEGACY_WHITELIST_OPTION );
+        }
+
+        return self::$ignored = $ignored;
+    }
+
+    /**
+     * SHA-256 of a file relative to ABSPATH, or of a database value ("db:option:<name>", "db:post:<id>").
+     */
+    public static function content_hash( string $key ): ?string {
+        if ( 0 === strpos( $key, 'db:' ) ) {
+            $value = Metzler_Webshield_Scanner_Database::current_value( $key );
+            return null === $value ? null : hash( 'sha256', $value );
+        }
+        if ( str_contains( $key, '..' ) ) return null;
+        $abs = wp_normalize_path( ABSPATH ) . ltrim( $key, '/' );
+        return is_file( $abs ) && is_readable( $abs ) ? (string) hash_file( 'sha256', $abs ) : null;
+    }
+
+    /**
+     * True if the site owner marked exactly this content as safe. Only files on the list are hashed.
+     */
+    public static function is_ignored( string $key, ?string $content = null ): bool {
+        $key = ltrim( str_replace( '\\', '/', $key ), '/' );
+        $ignored = self::ignored();
+        if ( ! isset( $ignored[ $key ] ) ) return false;
+        $hash = null === $content ? self::content_hash( $key ) : hash( 'sha256', $content );
+        return null !== $hash && hash_equals( (string) $ignored[ $key ], $hash );
+    }
+
+    /**
+     * Marks the current content of a file or database value as safe.
+     */
+    public static function ignore( string $key ): bool {
+        $key  = ltrim( str_replace( '\\', '/', $key ), '/' );
+        $hash = self::content_hash( $key );
+        if ( null === $hash ) return false;
+        $ignored = self::ignored();
+        $ignored[ $key ] = $hash;
+        self::$ignored = $ignored;
+        update_option( self::IGNORED_OPTION, $ignored, false );
+        return true;
     }
 
     /**
@@ -214,14 +307,16 @@ class Metzler_Webshield_Findings {
     }
 
     /**
-     * Sends a reported file to the lab. Only files the scanners reported or that sit in the
-     * quarantine can be sent, so the button can never be used to read arbitrary files.
+     * Whether a file can go to the lab right now, with the reason if not. The same check decides
+     * whether the "Send for analysis" button is shown and whether a click is accepted, so the button
+     * never appears for a file the lab would refuse. Only files the scanners reported or that sit in
+     * the quarantine qualify, so the button can never be used to read arbitrary files.
      *
-     * @return string|WP_Error The ticket.
+     * @return array|WP_Error {abs_path, finding, record, sha256}
      */
-    public static function submit_sample( string $rel_path, string $note = '' ) {
+    public static function check_sample( string $rel_path ) {
         $rel_path = ltrim( str_replace( '\\', '/', $rel_path ), '/' );
-        if ( $rel_path === '' || str_contains( $rel_path, '..' ) ) {
+        if ( $rel_path === '' || str_contains( $rel_path, '..' ) || 0 === strpos( $rel_path, 'db:' ) || 0 === strpos( $rel_path, 'install:' ) ) {
             return new WP_Error( 'invalid', __( 'Invalid file.', 'metzler-webshield' ) );
         }
         if ( ! Metzler_Webshield::is_cloud_connected() ) {
@@ -260,6 +355,25 @@ class Metzler_Webshield_Findings {
                 return new WP_Error( 'pending', __( 'This file is already being analyzed.', 'metzler-webshield' ) );
             }
         }
+
+        return array( 'abs_path' => $abs_path, 'finding' => $finding, 'record' => $record, 'sha256' => $sha256 );
+    }
+
+    /**
+     * Sends a reported file to the lab, see check_sample() for which files qualify.
+     *
+     * @return string|WP_Error The ticket.
+     */
+    public static function submit_sample( string $rel_path, string $note = '' ) {
+        $rel_path = ltrim( str_replace( '\\', '/', $rel_path ), '/' );
+        $check = self::check_sample( $rel_path );
+        if ( is_wp_error( $check ) ) {
+            return $check;
+        }
+        $abs_path = $check['abs_path'];
+        $finding  = $check['finding'];
+        $record   = $check['record'];
+        $sha256   = $check['sha256'];
 
         $sent_today = (int) get_transient( self::LAB_DAILY_TRANSIENT );
         if ( $sent_today >= self::LAB_DAILY_LIMIT ) {
@@ -414,6 +528,22 @@ class Metzler_Webshield_Findings {
     /**
      * "Send for analysis" button for the log, only on connected sites.
      */
+    /**
+     * Removes "Send for analysis" buttons from stored messages for files the lab would refuse now
+     * (no finding recorded, file gone or changed, already being analyzed, not connected). The buttons are
+     * written into the log when a finding is made, the check has to happen when they are shown.
+     */
+    public static function filter_lab_buttons( string $html ): string {
+        if ( false === strpos( $html, 'metzler-webshield-q-lab' ) ) return $html;
+        return (string) preg_replace_callback(
+            '#\s?<button\b[^>]*\bmetzler-webshield-q-lab\b[^>]*\bdata-path="([^"]*)"[^>]*>.*?</button>#s',
+            function ( $m ) {
+                return is_wp_error( self::check_sample( html_entity_decode( $m[1], ENT_QUOTES ) ) ) ? '' : $m[0];
+            },
+            $html
+        );
+    }
+
     public static function lab_button( string $rel_path ): string {
         if ( ! Metzler_Webshield::is_cloud_connected() || self::is_blocked_sample( $rel_path ) ) return '';
         return ' <button type="button" class="button button-small metzler-webshield-q-lab" data-path="' . esc_attr( $rel_path ) . '">' . esc_html__( 'Send for analysis', 'metzler-webshield' ) . '</button>';

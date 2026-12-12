@@ -7,8 +7,13 @@ class Metzler_Webshield_Scanner_Updates {
         if ( $step === 'init' ) {
             Metzler_Webshield_Logger::log(__("Checking for available software updates...", "metzler-webshield"), "updates" );
             
+            if ( ! function_exists( 'get_plugins' ) ) {
+                require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            }
             return array(
                 'complete' => false,
+                // WordPress itself, every plugin and every theme
+                'checked' => 1 + count( get_plugins() ) + count( wp_get_themes() ),
                 'next_payload' => array('step' => 'process_core'),
                 'message' => __('Checking WordPress version...', 'metzler-webshield')
             );

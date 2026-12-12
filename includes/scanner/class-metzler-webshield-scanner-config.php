@@ -83,8 +83,12 @@ class Metzler_Webshield_Scanner_Config {
                 }
             }
             
+            // 5. Backups, logs and configuration files anyone can download
+            $exposure_checks = Metzler_Webshield_Scanner_Exposure::check();
+
             Metzler_Webshield_Logger::log(__("Config & Hardening check completed.", "metzler-webshield"), "config", "success");
-            return array('complete' => true, 'message' => __('Hardening scan completed', 'metzler-webshield'));
+            // PHP version, WP_DEBUG, user "admin", hidden admins, privileged roles, wp-config.php permissions
+            return array('complete' => true, 'checked' => 6 + $exposure_checks, 'message' => __('Hardening scan completed', 'metzler-webshield'));
         }
         
         return array('complete' => true);

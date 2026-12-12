@@ -563,7 +563,7 @@ class Metzler_Webshield_Vulnerabilities {
             Metzler_Webshield_Logger::log( __( 'No known vulnerabilities in core, plugins and themes.', 'metzler-webshield' ), 'vulnerabilities', 'success' );
         }
 
-        return array( 'complete' => true, 'message' => __( 'Vulnerability check completed', 'metzler-webshield' ) );
+        return array( 'complete' => true, 'checked' => count( self::inventory() ), 'message' => __( 'Vulnerability check completed', 'metzler-webshield' ) );
     }
 
     private static function plugin_file( string $slug ): string {

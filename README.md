@@ -12,11 +12,16 @@ Metzler Webshield is a lightweight security plugin and Web Application Firewall 
 * **Rate Limiting:** Throttles floods and scrapers; verified search engines and logged-in users are exempt.
 * **Malware Scanner:** Finds webshells, backdoors and obfuscated code.
 * **Checksum Verification:** Compares WordPress core and plugin files with the official WordPress.org checksums.
-* **File Integrity Monitoring:** Detects new and modified files and reports every new plugin or theme installation.
+* **File Integrity Monitoring:** Detects new and modified PHP files anywhere in the WordPress directory that are not compared with official checksums (main directory, themes, premium plugins, mu-plugins, drop-ins, uploads, all PHP extensions), reports every must-use plugin until it is marked as safe and every new plugin or theme installation.
+* **Database check:** Finds obfuscated JavaScript, PHP payloads and hidden spam links injected into options, posts and pages.
+* **Community signatures:** Several hundred web shell and backdoor rules from open YARA rule sets (signature-base, php-malware-finder), converted for PHP and tested against clean WordPress plugins. Sources and licenses: `includes/scanner/signatures/LICENSES.md`.
+* **Exposed files:** Reports wp-config backups, .env files, database dumps, the debug log, a .git directory and directory listings that anyone can download.
+* **Email alerts:** After a scan, only findings that are new since the last email; at most 5 emails per hour.
 * **Hardening Checks:** Reports hidden administrators and non-admin users or roles that can install or edit code.
 * **Sign-in location check (optional):** Sign-ins from a country the user has not used recently must be confirmed with one click in an email, optionally every sign-in; needs a free Threat Cloud key for the country lookup.
 * **Admin approval (optional):** New administrator accounts stay locked until an existing administrator approves them by email.
-* **Quarantine:** Isolates suspicious files with one-click restore.
+* **Quarantine:** Isolates suspicious files with one-click restore. "Mark as safe" holds only until the file changes.
+* **Audit log:** Sign-ins (also failed ones), user and role changes, plugin, theme and core changes, files deleted or edited through WordPress and important settings, with user and IP address; kept on the site for 90 days.
 * **Analysis Lab (optional):** Send a reported file for analysis and get the result by email; unknown plugin and theme files can be sent once or automatically.
 * **Privacy-friendly:** Legitimate visitors are not tracked. All protection features work locally without an account; the analysis lab needs a free Threat Cloud key.
 

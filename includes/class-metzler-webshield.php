@@ -19,9 +19,15 @@ class Metzler_Webshield {
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-fim.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-quarantine.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-findings.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-audit.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-alerts.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-auto-submit.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-vulnerabilities.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-scanner-fim.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-scanner-database.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-scanner-exposure.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-originals.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-signatures.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/scanner/class-metzler-webshield-scanner-config.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/waf/class-metzler-webshield-waf.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/waf/class-metzler-webshield-cloud-rules.php';
@@ -76,6 +82,9 @@ class Metzler_Webshield {
         // Sign-in location check (connected sites) and approval of new administrators, both opt-in
         Metzler_Webshield_Login_Guard::init();
         Metzler_Webshield_Admin_Approval::init();
+
+        // Audit log: sign-ins, user, plugin, file and settings changes
+        Metzler_Webshield_Audit::init();
 
         add_action( 'metzler_webshield_daily_scan', array( $this, 'cron_verify_license' ) );
         
@@ -428,11 +437,13 @@ class Metzler_Webshield {
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-fim.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-quarantine.php';
         require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-findings.php';
+        require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/class-metzler-webshield-audit.php';
         Metzler_Webshield_Logger::create_table();
         Metzler_Webshield_Queue::create_table();
         Metzler_Webshield_FIM::create_table();
         Metzler_Webshield_Quarantine::create_table();
         Metzler_Webshield_Findings::create_table();
+        Metzler_Webshield_Audit::create_table();
         
         // Auto-Enable WAF on activation
         if ( get_option('metzler_webshield_enable_waf', false) === false ) {

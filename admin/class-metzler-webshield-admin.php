@@ -10,6 +10,8 @@ class Metzler_Webshield_Admin {
         add_action( 'wp_ajax_metzler_webshield_recheck_license', array( $this, 'ajax_recheck_license' ) );
         add_action( 'wp_ajax_metzler_webshield_remove_license', array( $this, 'ajax_remove_license' ) );
         add_action( 'wp_ajax_metzler_webshield_extended_protection', array( $this, 'ajax_extended_protection' ) );
+        add_action( 'wp_ajax_metzler_webshield_get_findings', array( $this, 'ajax_get_findings' ) );
+        add_action( 'wp_ajax_metzler_webshield_get_audit', array( $this, 'ajax_get_audit' ) );
 
         // 1. Frontpage Dashboard Widget on wp-admin/index.php
         add_action( 'wp_dashboard_setup', array( $this, 'register_dashboard_widget' ) );
@@ -77,11 +79,20 @@ class Metzler_Webshield_Admin {
         );
     }
 
+    /**
+     * Plugin version plus the file's modification time: a changed file gets a new URL, so browsers never
+     * keep an old stylesheet or script after an update that kept the version number (test builds, hotfixes).
+     */
+    private static function asset_version( string $file ): string {
+        $mtime = @filemtime( METZLER_WEBSHIELD_PLUGIN_DIR . $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+        return METZLER_WEBSHIELD_VERSION . ( $mtime ? '.' . $mtime : '' );
+    }
+
     public function enqueue_styles_scripts( $hook ) {
         if ( 'toplevel_page_metzler-webshield' !== $hook ) return;
-        wp_enqueue_style( 'metzler-webshield-admin', METZLER_WEBSHIELD_PLUGIN_URL . 'assets/css/admin.css', array(), METZLER_WEBSHIELD_VERSION );
+        wp_enqueue_style( 'metzler-webshield-admin', METZLER_WEBSHIELD_PLUGIN_URL . 'assets/css/admin.css', array(), self::asset_version( 'assets/css/admin.css' ) );
         wp_enqueue_script( 'metzler-webshield-chartjs', METZLER_WEBSHIELD_PLUGIN_URL . 'assets/js/chart.min.js', array(), METZLER_WEBSHIELD_VERSION, true );
-        wp_enqueue_script( 'metzler-webshield-admin', METZLER_WEBSHIELD_PLUGIN_URL . 'assets/js/admin.js', array( 'jquery', 'metzler-webshield-chartjs' ), METZLER_WEBSHIELD_VERSION, true );
+        wp_enqueue_script( 'metzler-webshield-admin', METZLER_WEBSHIELD_PLUGIN_URL . 'assets/js/admin.js', array( 'jquery', 'metzler-webshield-chartjs' ), self::asset_version( 'assets/js/admin.js' ), true );
         // Hero texts must match the server-rendered ones in view-dashboard.php
         $ui_texts = self::ui_texts();
         wp_localize_script( 'metzler-webshield-admin', 'metzler_webshield_ajax', array(
@@ -115,6 +126,13 @@ class Metzler_Webshield_Admin {
                 'license_invalid'    => __('The key is invalid or expired. The cloud connection was disabled.', 'metzler-webshield'),
                 'confirm_remove'     => __('Do you really want to disconnect this site from the Threat Intelligence Cloud? Cloud firewall rules will be removed and telemetry sharing turned off.', 'metzler-webshield'),
                 'marked_safe'        => __('Marked as safe.', 'metzler-webshield'),
+                'diff_title'         => __('Differences to the original', 'metzler-webshield'),
+                'diff_loading'       => __('Downloading the original from WordPress.org...', 'metzler-webshield'),
+                'close'              => __('Close', 'metzler-webshield'),
+                'restore_title'      => __('Restore original?', 'metzler-webshield'),
+                'restore_confirm'    => __('The file is replaced with the original from WordPress.org. The modified version goes to the quarantine, where you can restore it if something stops working.', 'metzler-webshield'),
+                'restoring'          => __('Restoring...', 'metzler-webshield'),
+                'restored'           => __('Original restored.', 'metzler-webshield'),
                 'moving'             => __('Moving...', 'metzler-webshield'),
                 'moved_quarantine'   => __('Moved to quarantine.', 'metzler-webshield'),
                 'move_error'         => __('Error moving file.', 'metzler-webshield'),
@@ -134,13 +152,13 @@ class Metzler_Webshield_Admin {
                 'hero_guards_active' => $ui_texts['hero_guards_active'],
                 'hero_risks'         => __('Security risks detected!', 'metzler-webshield'),
                 'hero_risks_scan'    => __('Smart Scan is still running, but issues have already been detected.', 'metzler-webshield'),
-                'hero_check_log'     => __('Please check the security log.', 'metzler-webshield'),
+                'hero_check_log'     => __('Please check the findings below.', 'metzler-webshield'),
                 'hero_issues_fixed'  => __('All issues have been resolved.', 'metzler-webshield'),
                 'hero_scan_running'  => __('Smart Scan running...', 'metzler-webshield'),
                 'hero_scan_desc'     => __('Analyzing files and databases...', 'metzler-webshield'),
                 'hero_scan_aborted'  => __('Scan aborted', 'metzler-webshield'),
                 'hero_aborted_desc'  => __('The Smart Scan was manually aborted.', 'metzler-webshield'),
-                'hero_issues_found'  => __('Issues have been detected. Please check the log below.', 'metzler-webshield'),
+                'hero_issues_found'  => __('Issues have been detected. Please check the findings below.', 'metzler-webshield'),
                 'hero_no_threats'    => __('The Smart Scan found no threats.', 'metzler-webshield'),
                 'hero_log_cleared'   => __('The log has been cleared.', 'metzler-webshield'),
                 'init_scan'          => __('Initializing Smart Scan...', 'metzler-webshield'),
@@ -159,6 +177,8 @@ class Metzler_Webshield_Admin {
                 'creating_baseline'  => __('Creating baseline...', 'metzler-webshield'),
                 'set_fim_baseline'   => __('Set FIM Baseline', 'metzler-webshield'),
                 'saving'             => __('Saving...', 'metzler-webshield'),
+                /* translators: 1: current step, 2: number of steps */
+                'scan_step'          => __('Step %1$d of %2$d', 'metzler-webshield'),
             )
         ));
     }
@@ -328,6 +348,186 @@ class Metzler_Webshield_Admin {
     /**
      * Turns the firewall before WordPress (auto_prepend_file) on or off.
      */
+    /**
+     * The findings box of the overview: what the scanners found and nothing else. During a scan only
+     * what this scan found so far, so warnings of the previous scan do not flash up and disappear again.
+     */
+    public function ajax_get_findings(): void {
+        check_ajax_referer( 'metzler_webshield_nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) wp_die();
+
+        $threats = Metzler_Webshield_Logger::get_active_threats( 200 );
+        if ( ! empty( $_POST['scan_only'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+            $since   = (string) get_option( 'metzler_webshield_last_scan_start', '' );
+            $threats = array_values( array_filter( $threats, function ( $t ) use ( $since ) {
+                return '' === $since || (string) $t->time >= $since;
+            } ) );
+        }
+
+        $html = empty( $threats ) && ! empty( $_POST['scan_only'] ) // phpcs:ignore WordPress.Security.NonceVerification.Missing
+            ? '<p class="description">' . esc_html__( 'Nothing found so far.', 'metzler-webshield' ) . '</p>'
+            : self::render_findings( $threats );
+
+        wp_send_json_success( array(
+            'count' => count( $threats ),
+            'html'  => $html,
+        ) );
+    }
+
+    /**
+     * One page of the audit log, as table rows.
+     */
+    public function ajax_get_audit(): void {
+        check_ajax_referer( 'metzler_webshield_nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) wp_die();
+
+        // phpcs:disable WordPress.Security.NonceVerification.Missing
+        $category  = isset( $_POST['category'] ) ? sanitize_key( wp_unslash( $_POST['category'] ) ) : '';
+        $before_id = isset( $_POST['before'] ) ? absint( $_POST['before'] ) : 0;
+        // phpcs:enable
+
+        $entries = Metzler_Webshield_Audit::get_entries( $category, $before_id );
+        wp_send_json_success( array(
+            'html'    => Metzler_Webshield_Audit::render_rows( $entries ),
+            'last_id' => $entries ? (int) end( $entries )->id : 0,
+            'more'    => count( $entries ) === Metzler_Webshield_Audit::PAGE_SIZE,
+        ) );
+    }
+
+    /**
+     * Names of the scan steps, in the words of the dashboard.
+     */
+    public static function stage_labels(): array {
+        return array(
+            'init'                 => __( 'Preparing the scan', 'metzler-webshield' ),
+            'scan_updates'         => __( 'Checking for available updates', 'metzler-webshield' ),
+            'scan_plugins'         => __( 'Comparing plugins and themes with the originals', 'metzler-webshield' ),
+            'scan_core'            => __( 'Comparing WordPress core with the originals', 'metzler-webshield' ),
+            'scan_files'           => __( 'Searching files for malware', 'metzler-webshield' ),
+            'scan_fim'             => __( 'Looking for new and changed files', 'metzler-webshield' ),
+            'scan_database'        => __( 'Searching the database for injected code', 'metzler-webshield' ),
+            'scan_config'          => __( 'Checking users and configuration', 'metzler-webshield' ),
+            'scan_vulnerabilities' => __( 'Checking for known vulnerabilities', 'metzler-webshield' ),
+        );
+    }
+
+    /**
+     * What a step counted, with its unit ("1,874 files").
+     */
+    private static function checked_text( string $task, int $count ): string {
+        $number = number_format_i18n( $count );
+        switch ( $task ) {
+            case 'scan_database':
+                /* translators: %s: number of database entries */
+                return sprintf( _n( '%s database entry', '%s database entries', $count, 'metzler-webshield' ), $number );
+            case 'scan_updates':
+            case 'scan_vulnerabilities':
+                /* translators: %s: number of installed components (WordPress core, plugins and themes) */
+                return sprintf( _n( '%s installed component', '%s installed components', $count, 'metzler-webshield' ), $number );
+            case 'scan_config':
+                /* translators: %s: number of checks */
+                return sprintf( _n( '%s check', '%s checks', $count, 'metzler-webshield' ), $number );
+            default:
+                /* translators: %s: number of files */
+                return sprintf( _n( '%s file', '%s files', $count, 'metzler-webshield' ), $number );
+        }
+    }
+
+    /**
+     * What the running or last scan checked: one line per step with a tick and real numbers, and when the scan
+     * is done a summary line. Shows the work behind the result, the findings stay in their own list.
+     *
+     * @param array    $stats    Metzler_Webshield_Queue::stats()
+     * @param int|null $findings Number of findings, given once the scan is done.
+     */
+    public static function render_scan_report( array $stats, ?int $findings = null ): string {
+        if ( empty( $stats['tasks'] ) ) return '';
+
+        $labels  = self::stage_labels();
+        $total   = 0;
+        $seconds = 0.0;
+        $running = true;
+        $rows    = '';
+        foreach ( $stats['tasks'] as $task => $data ) {
+            $count    = (int) ( $data['checked'] ?? 0 );
+            $total   += $count;
+            $seconds += (float) ( $data['seconds'] ?? 0 );
+            if ( ! empty( $data['done'] ) ) {
+                $state = 'done';
+                $icon  = 'dashicons-yes-alt';
+            } elseif ( empty( $stats['finished'] ) && empty( $stats['cancelled'] ) && $running ) {
+                $state   = 'running';
+                $icon    = 'dashicons-update';
+                $running = false; // only the first unfinished step is the one that runs
+            } else {
+                $state = 'pending';
+                $icon  = 'dashicons-marker';
+            }
+            $rows .= sprintf(
+                '<li class="is-%1$s"><span class="dashicons %2$s"></span><span class="metzler-webshield-check-label">%3$s</span>%5$s<span class="metzler-webshield-check-count">%4$s</span></li>',
+                esc_attr( $state ),
+                esc_attr( $icon ),
+                esc_html( $labels[ $task ] ?? $task ),
+                'pending' === $state && 0 === $count ? '' : esc_html( self::checked_text( (string) $task, $count ) ),
+                // Copied text and screen readers get "Label: 1,127 files", on screen the gap separates them
+                'pending' === $state && 0 === $count ? '' : '<span class="metzler-webshield-check-sep">:&nbsp;</span>'
+            );
+        }
+        $list = '<ul class="metzler-webshield-checks">' . $rows . '</ul>';
+
+        if ( ! empty( $stats['cancelled'] ) ) {
+            $summary = esc_html__( 'The last scan was cancelled.', 'metzler-webshield' );
+        } elseif ( ! empty( $stats['finished'] ) ) {
+            $summary = sprintf(
+                /* translators: 1: number of checked files, entries and settings, 2: seconds */
+                esc_html__( '%1$s items checked in %2$s seconds.', 'metzler-webshield' ),
+                '<strong>' . esc_html( number_format_i18n( $total ) ) . '</strong>',
+                esc_html( number_format_i18n( max( 0.1, $seconds ), 1 ) )
+            );
+            if ( null !== $findings ) {
+                $summary .= ' ' . ( $findings > 0
+                    /* translators: %s: number of findings */
+                    ? esc_html( sprintf( _n( '%s finding, see below.', '%s findings, see below.', $findings, 'metzler-webshield' ), number_format_i18n( $findings ) ) )
+                    : esc_html__( 'Nothing found.', 'metzler-webshield' ) );
+            }
+        } else {
+            /* translators: %s: number of items checked so far */
+            $summary = esc_html( sprintf( __( '%s items checked so far', 'metzler-webshield' ), number_format_i18n( $total ) ) );
+            return '<p class="metzler-webshield-scan-summary">' . $summary . '</p>' . $list;
+        }
+
+        // Done: the summary stays visible, the steps fold away
+        return '<details class="metzler-webshield-scan-details"><summary class="metzler-webshield-scan-summary">' . $summary
+            . ' <span class="metzler-webshield-scan-details-toggle">' . esc_html__( 'What was checked?', 'metzler-webshield' ) . '</span></summary>' . $list . '</details>';
+    }
+
+    /**
+     * The findings list: errors first, one line each with the module and the actions of the finding.
+     * Without findings a single line, no list of everything that was checked.
+     */
+    public static function render_findings( array $threats ): string {
+        if ( empty( $threats ) ) {
+            return '<p class="metzler-webshield-no-findings"><span class="dashicons dashicons-yes-alt"></span> ' . esc_html__( 'No findings.', 'metzler-webshield' ) . '</p>';
+        }
+
+        usort( $threats, function ( $a, $b ) {
+            $rank = array( 'error' => 0, 'warning' => 1 );
+            $diff = ( $rank[ $a->severity ] ?? 2 ) - ( $rank[ $b->severity ] ?? 2 );
+            return 0 !== $diff ? $diff : (int) $b->id - (int) $a->id;
+        } );
+
+        $html = '<ul class="metzler-webshield-findings-list">';
+        foreach ( $threats as $threat ) {
+            $html .= sprintf(
+                '<li class="metzler-webshield-finding severity-%1$s"><span class="metzler-webshield-finding-module">%2$s</span><div class="metzler-webshield-finding-text">%3$s</div></li>',
+                esc_attr( (string) $threat->severity ),
+                esc_html( Metzler_Webshield_Findings::module_label( (string) $threat->type ) ),
+                Metzler_Webshield_Findings::filter_lab_buttons( wp_kses_post( (string) $threat->message ) )
+            );
+        }
+        return $html . '</ul>';
+    }
+
     public function ajax_extended_protection() {
         check_ajax_referer( 'metzler_webshield_nonce' );
         if ( ! current_user_can( 'manage_options' ) ) wp_die();
@@ -338,9 +538,11 @@ class Metzler_Webshield_Admin {
                 wp_send_json_error( array( 'message' => $result->get_error_message() ) );
             }
             Metzler_Webshield_Logger::log( __( 'Extended protection enabled: the firewall now runs before WordPress.', 'metzler-webshield' ), 'system', 'success' );
+            Metzler_Webshield_Audit::record( 'webshield_settings', '', array( 'changed' => array( 'extended_protection: 0 → 1' ) ) );
         } else {
             Metzler_Webshield_Firewall_Setup::disable();
             Metzler_Webshield_Logger::log( __( 'Extended protection disabled.', 'metzler-webshield' ), 'system', 'warning' );
+            Metzler_Webshield_Audit::record( 'webshield_settings', '', array( 'changed' => array( 'extended_protection: 1 → 0' ) ) );
         }
 
         wp_send_json_success();
@@ -402,7 +604,8 @@ class Metzler_Webshield_Admin {
                     <ul style="margin: 0; padding-left: 16px; font-size: 12px; color: #50575e; list-style: disc;">
                         <?php foreach ( $threats as $threat ) : ?>
                             <li style="margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                <strong>[<?php echo esc_html( strtoupper( $threat->type ) ); ?>]</strong> <?php echo esc_html( $threat->message ); ?>
+                                <?php // The action buttons after the <br> only work on the Metzler Webshield page ?>
+                                <strong>[<?php echo esc_html( Metzler_Webshield_Findings::module_label( (string) $threat->type ) ); ?>]</strong> <?php echo esc_html( trim( wp_strip_all_tags( (string) preg_replace( '#<br\s*/?>.*$#is', '', (string) $threat->message ) ) ) ); ?>
                             </li>
                         <?php endforeach; ?>
                         <?php if ( $threat_count > count( $threats ) ) : ?>

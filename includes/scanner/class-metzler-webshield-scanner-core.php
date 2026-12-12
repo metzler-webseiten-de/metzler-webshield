@@ -76,20 +76,20 @@ class Metzler_Webshield_Scanner_Core {
             
             $en_checksums = get_transient( 'metzler_webshield_core_checksums_en' );
             if ( ! is_array($en_checksums) ) $en_checksums = array();
-            $whitelist = get_option('metzler_webshield_whitelist', array());
-            if ( ! is_array($whitelist) ) $whitelist = array();
             
             $total = count($files);
             $end = min($index + $batch_size, $total);
+            $checked = 0;
             
             for ( $i = $index; $i < $end; $i++ ) {
                 $file = $files[$i];
                 $abs_path = ABSPATH . $file;
                 
-                if ( ! file_exists( $abs_path ) || in_array($file, $whitelist, true) ) {
+                if ( ! file_exists( $abs_path ) || Metzler_Webshield_Findings::is_ignored( $file ) ) {
                     continue;
                 }
                 
+                $checked++;
                 $actual_md5 = md5_file( $abs_path );
                 if ( self::hash_matches( $checksums[$file], $actual_md5 ) ) {
                     continue;
@@ -115,6 +115,7 @@ class Metzler_Webshield_Scanner_Core {
                 
                 $actions = '<br><button type="button" class="button button-small metzler-webshield-q-safe" data-path="'.esc_attr($file).'">' . esc_html__('Mark as safe', 'metzler-webshield') . '</button> ';
                 $actions .= '<button type="button" class="button button-small button-primary metzler-webshield-q-move" data-path="'.esc_attr($file).'" style="background:#d63638;border-color:#d63638;">' . esc_html__('Move to quarantine', 'metzler-webshield') . '</button>';
+                $actions .= Metzler_Webshield_Originals::buttons( $file );
                 $actions .= Metzler_Webshield_Findings::lab_button( $file );
                 /* translators: 1: file path, 2: action buttons */
                 Metzler_Webshield_Logger::log(sprintf( __('Core file modified: %1$s%2$s', 'metzler-webshield'), esc_html($file), $actions ), "core", "error");
@@ -128,6 +129,7 @@ class Metzler_Webshield_Scanner_Core {
                 }
                 return array(
                     'complete' => false,
+                    'checked' => $checked,
                     'next_payload' => array('step' => 'unknown'),
                     'message' => __('Searching for unknown files in core directories...', 'metzler-webshield')
                 );
@@ -135,6 +137,7 @@ class Metzler_Webshield_Scanner_Core {
 
             return array(
                 'complete' => false,
+                'checked' => $checked,
                 'next_payload' => array('step' => 'process', 'index' => $end, 'line_endings' => $line_endings),
                 /* translators: 1: current index, 2: total files */
                 'message' => sprintf(__('Checking core files (%1$d/%2$d)...', 'metzler-webshield'), $end, $total)
@@ -160,8 +163,6 @@ class Metzler_Webshield_Scanner_Core {
         if ( ! is_array($checksums) ) return;
         $en_checksums = get_transient( 'metzler_webshield_core_checksums_en' );
         if ( is_array($en_checksums) ) $checksums += $en_checksums;
-        $whitelist = get_option('metzler_webshield_whitelist', array());
-        if ( ! is_array($whitelist) ) $whitelist = array();
 
         $root = rtrim(wp_normalize_path(ABSPATH), '/');
         $candidates = array();
@@ -189,7 +190,7 @@ class Metzler_Webshield_Scanner_Core {
         }
 
         foreach ( $candidates as $file ) {
-            if ( isset($checksums[$file]) || in_array($file, $whitelist, true) ) continue;
+            if ( isset($checksums[$file]) || Metzler_Webshield_Findings::is_ignored( $file ) ) continue;
 
             // Translations may live in wp-includes/languages when wp-content/languages does not exist
             if ( str_starts_with($file, 'wp-includes/languages/') && preg_match('/\.(mo|po|json|l10n\.php)$/i', $file) ) continue;

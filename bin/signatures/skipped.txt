@@ -1,0 +1,14 @@
+signature-base:PAS_Webshell_Encoded: at expression
+signature-base:ALFA_SHELL: at expression
+signature-base:Webshell_FOPO_Obfuscation_APT_ON_Nov17_1: at expression
+signature-base:WEBSHELL_PHP_OBFUSC: condition near "+#o2 ) > 50 or
+     "
+signature-base:WEBSHELL_PHP_OBFUSC_Tiny: condition near " + #obf2 ) > 2 or #o"
+signature-base:WEBSHELL_PHP_Dynamic_Big: condition near " + #weevely2 + #weev"
+signature-base:WEBSHELL_PHP_Encoded_Big: condition near ".7 and
+            
+"
+signature-base:WEBSHELL_Generic_OS_Strings: condition near " + #jsp2 + #jsp3 ) >"
+signature-base:WEBSHELL_In_Image: condition near " + #jsp2 + #jsp3 ) >"
+signature-base:webshell_php_by_string_obfuscation: condition near " "\\Cache\\" 
+      "

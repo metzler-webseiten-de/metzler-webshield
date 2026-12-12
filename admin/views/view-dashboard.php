@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
     // SSR: Fetch Active Server Threats (excludes blocked bots/WAF traffic)
     require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/log/class-metzler-webshield-logger.php';
-    $active_threats = Metzler_Webshield_Logger::get_active_threats(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+    $active_threats = Metzler_Webshield_Logger::get_active_threats( 200 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
     $issues_found = count($active_threats); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
     $hero_status = $issues_found > 0 ? 'warning' : 'safe'; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 
@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
     $ui_texts = Metzler_Webshield_Admin::ui_texts(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
     $builtin_tabs = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
         'tab-dashboard'  => __( 'Overview', 'metzler-webshield' ),
-        'tab-logs'       => __( 'Log', 'metzler-webshield' ),
+        'tab-logs'       => __( 'Audit log', 'metzler-webshield' ),
         'tab-quarantine' => __( 'Quarantine', 'metzler-webshield' ),
         'tab-settings'   => __( 'Settings', 'metzler-webshield' ),
         'tab-license'    => __( 'Threat Cloud', 'metzler-webshield' ),
@@ -136,7 +136,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
             </div>
             <div class="hero-content">
                 <h1 id="hero-title"><?php echo $hero_status === 'safe' ? esc_html($ui_texts['hero_secure']) : esc_html__('Security risks detected!', 'metzler-webshield'); ?></h1>
-                <p id="hero-subtitle"><?php echo $hero_status === 'safe' ? esc_html($ui_texts['hero_guards_active']) : esc_html__('Please check the security log.', 'metzler-webshield'); ?></p>
+                <p id="hero-subtitle"><?php echo $hero_status === 'safe' ? esc_html($ui_texts['hero_guards_active']) : esc_html__('Please check the findings below.', 'metzler-webshield'); ?></p>
                 
                 <div id="metzler-webshield-scan-controls">
                     <button id="btn-start-scan" class="button button-primary button-hero metzler-webshield-smart-scan-btn">
@@ -150,49 +150,33 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                         <div id="scan-progress-fill" class="progress-bar-fill"></div>
                     </div>
                     
-                    <!-- Wordfence/Avast style scan stages -->
-                    <div id="scan-stages-wrapper" style="margin-top:20px; display:flex; flex-direction:column; gap:8px;">
-                        <div class="scan-stage" data-stage="init" style="display:none;">
-                            <span class="dashicons dashicons-update stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Initializing scan engine...", "metzler-webshield"); ?></span>
-                        </div>
-                        <div class="scan-stage" data-stage="scan_updates" style="display:none;">
-                            <span class="dashicons dashicons-marker stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking for available updates...", "metzler-webshield"); ?></span>
-                        </div>
-                        <div class="scan-stage" data-stage="scan_plugins" style="display:none;">
-                            <span class="dashicons dashicons-admin-plugins stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Analyzing plugins and themes...", "metzler-webshield"); ?></span>
-                        </div>
-                        <div class="scan-stage" data-stage="scan_core" style="display:none;">
-                            <span class="dashicons dashicons-wordpress stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Comparing WordPress Core with original signatures...", "metzler-webshield"); ?></span>
-                        </div>
-                        <div class="scan-stage" data-stage="scan_files" style="display:none;">
-                            <span class="dashicons dashicons-media-archive stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Deep scan of the file system...", "metzler-webshield"); ?></span>
-                        </div>
-                        <div class="scan-stage" data-stage="scan_fim" style="display:none;">
-                            <span class="dashicons dashicons-shield stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Performing File Integrity Monitoring (FIM)...", "metzler-webshield"); ?></span>
-                        </div>
-                        <?php if ( Metzler_Webshield_Vulnerabilities::is_available() ) : ?>
-                        <div class="scan-stage" data-stage="scan_vulnerabilities" style="display:none;">
-                            <span class="dashicons dashicons-warning stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking for known vulnerabilities...", "metzler-webshield"); ?></span>
-                        </div>
-                        <?php endif; ?>
-                        <div class="scan-stage" data-stage="scan_config" style="display:none;">
-                            <span class="dashicons dashicons-admin-settings stage-icon"></span> <span class="stage-text"><?php echo esc_html__("Checking server configuration and firewall...", "metzler-webshield"); ?></span>
-                        </div>
-                        <div class="scan-stage" data-stage="complete" style="display:none;">
-                            <span class="dashicons dashicons-yes-alt stage-icon" style="color:#00a32a;"></span> <span class="stage-text" style="color:#00a32a; font-weight:bold;"><?php echo esc_html__("Scan successfully completed.", "metzler-webshield"); ?></span>
-                        </div>
+                    <?php $metzler_webshield_stage_labels = Metzler_Webshield_Admin::stage_labels(); ?>
+                    <div id="scan-step" data-order="<?php echo esc_attr( wp_json_encode( Metzler_Webshield_Queue::planned_tasks() ) ); ?>" data-labels="<?php echo esc_attr( wp_json_encode( $metzler_webshield_stage_labels ) ); ?>">
+                        <strong id="scan-stage-label"></strong>
+                        <span id="scan-step-counter"></span>
                     </div>
-                    
-                    <div class="scan-feedback" style="margin-top:20px; background:#f6f7f7; padding:10px; border-radius:4px; border:1px solid #c3c4c7;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
-                            <div style="flex-grow:1; margin-right:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                                <span id="scan-status-text"><?php echo esc_html__("Starting...", "metzler-webshield"); ?></span> 
-                            </div>
-                            <button id="btn-cancel-scan" class="button button-small" style="color:#d63638; flex-shrink:0;"><?php echo esc_html__("Cancel Scan", "metzler-webshield"); ?></button>
-                        </div>
+
+                    <div class="scan-feedback">
+                        <span id="scan-status-text"><?php echo esc_html__("Starting...", "metzler-webshield"); ?></span>
+                        <button id="btn-cancel-scan" class="button button-small"><?php echo esc_html__("Cancel Scan", "metzler-webshield"); ?></button>
                     </div>
                 </div>
+
+                <!-- What the scan checked, with real numbers from the scanners -->
+                <div id="metzler-webshield-scan-report"><?php echo Metzler_Webshield_Admin::render_scan_report( Metzler_Webshield_Queue::stats(), count( $active_threats ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in render_scan_report ?></div>
             </div>
+        </div>
+    </div>
+
+
+    <!-- Findings: only what the scan found, never a list of everything it checked -->
+    <div id="metzler-webshield-findings" class="postbox metzler-webshield-postbox metzler-webshield-findings">
+        <h2 class="hndle">
+            <span><?php echo esc_html__( 'Findings', 'metzler-webshield' ); ?></span>
+            <span id="metzler-webshield-findings-count" class="metzler-webshield-findings-count" <?php echo $issues_found > 0 ? '' : 'style="display:none;"'; ?>><?php echo esc_html( number_format_i18n( $issues_found ) ); ?></span>
+        </h2>
+        <div class="inside" id="metzler-webshield-findings-body">
+            <?php echo Metzler_Webshield_Admin::render_findings( $active_threats ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in render_findings ?>
         </div>
     </div>
 
@@ -250,39 +234,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
             </div>
         </div>
     <?php endif; ?>
-
-    <!-- Active Threats UI -->
-    <div id="metzler-webshield-active-threats" style="<?php echo $issues_found > 0 ? 'margin-top:20px;' : 'display:none; margin-top:20px;'; ?>">
-        <div class="postbox metzler-webshield-postbox" style="border-left: 4px solid #d63638;">
-            <h2 class="hndle" style="color: #d63638;">
-                <span class="dashicons dashicons-warning"></span>
-                <span><?php echo esc_html__("Active threats found!", "metzler-webshield"); ?></span>
-            </h2>
-            <div class="inside">
-                <p><?php echo esc_html__("Your system requires immediate attention. The following issues were detected:", "metzler-webshield"); ?></p>
-                <ul id="active-threats-list" style="list-style-type: disc; margin-left: 20px; font-weight: 500;">
-                    <?php 
-                    $limit = 5; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
-                    $count = 0; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
-                    foreach ($active_threats as $metzler_webshield_t) {
-                        if ($count < $limit) {
-                            echo '<li style="margin-bottom:10px;">' . wp_kses_post($metzler_webshield_t->message) . '</li>';
-                        }
-                        $count++; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
-                    }
-                    if ($count > $limit) {
-                        echo '<li><em>' . 
-/* translators: %d: number of hidden events */
-esc_html(sprintf(esc_html__('... and %d more (see log).', 'metzler-webshield'), ($count - $limit))) . '</em></li>';
-                    }
-                    ?>
-                </ul>
-                <p style="margin-top:15px;">
-                    <a href="#tab-logs" class="button button-secondary"><?php echo esc_html__("View details in the log", "metzler-webshield"); ?></a>
-                </p>
-            </div>
-        </div>
-    </div>
 
     <!-- Main Content Grid -->
     <div id="poststuff">
@@ -413,14 +364,52 @@ esc_html(sprintf(esc_html__('... and %d more (see log).', 'metzler-webshield'), 
     </div>
     </div> <!-- End Tab Dashboard -->
     
-    <!-- Tab Protokoll (Experten-Ansicht) -->
+    <!-- Tab Audit log: who did what; the technical scanner log is folded away below -->
     <div id="tab-logs" class="metzler-webshield-tab-content" style="display:<?php echo $metzler_webshield_current_tab === 'tab-logs' ? 'block' : 'none'; ?>;">
-                <div class="postbox metzler-webshield-postbox">
-                    <h2 class="hndle">
-                        <span class="dashicons dashicons-list-view"></span>
-                        <span><?php echo esc_html__("Detailed Security Log", "metzler-webshield"); ?></span>
-                    </h2>
-                    <div class="inside">
+        <div class="postbox metzler-webshield-postbox">
+            <h2 class="hndle">
+                <span class="dashicons dashicons-list-view"></span>
+                <span><?php echo esc_html__( 'Audit log', 'metzler-webshield' ); ?></span>
+            </h2>
+            <div class="inside">
+                <p class="description"><?php
+                    /* translators: %d: number of days */
+                    echo esc_html( sprintf( __( 'Sign-ins, user changes, plugin and theme changes, files deleted or edited through WordPress and important settings, with user and IP address. Kept for %d days, it cannot be cleared here. Files changed over FTP or by malware itself bypass WordPress; the scan finds those.', 'metzler-webshield' ), Metzler_Webshield_Audit::RETENTION_DAYS ) );
+                ?></p>
+                <div class="metzler-webshield-audit-filter">
+                    <?php foreach ( Metzler_Webshield_Audit::categories() as $metzler_webshield_cat => $metzler_webshield_cat_label ) : ?>
+                        <button type="button" class="button button-small<?php echo '' === $metzler_webshield_cat ? ' is-active' : ''; ?>" data-category="<?php echo esc_attr( $metzler_webshield_cat ); ?>"><?php echo esc_html( $metzler_webshield_cat_label ); ?></button>
+                    <?php endforeach; ?>
+                </div>
+                <?php $metzler_webshield_audit = Metzler_Webshield_Audit::get_entries(); ?>
+                <table class="wp-list-table widefat fixed striped metzler-webshield-audit-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 14%;"><?php echo esc_html__( 'Time', 'metzler-webshield' ); ?></th>
+                            <th style="width: 14%;"><?php echo esc_html__( 'User', 'metzler-webshield' ); ?></th>
+                            <th style="width: 12%;"><?php echo esc_html__( 'IP address', 'metzler-webshield' ); ?></th>
+                            <th style="width: 20%;"><?php echo esc_html__( 'Event', 'metzler-webshield' ); ?></th>
+                            <th><?php echo esc_html__( 'Details', 'metzler-webshield' ); ?></th>
+                        </tr>
+                    </thead>
+                    <tbody id="metzler-webshield-audit-body" data-empty="<?php echo esc_attr__( 'No entries yet.', 'metzler-webshield' ); ?>">
+                        <?php if ( empty( $metzler_webshield_audit ) ) : ?>
+                            <tr class="metzler-webshield-audit-empty"><td colspan="5" style="text-align:center;"><?php echo esc_html__( 'No entries yet.', 'metzler-webshield' ); ?></td></tr>
+                        <?php else : ?>
+                            <?php echo Metzler_Webshield_Audit::render_rows( $metzler_webshield_audit ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in render_rows ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+                <p>
+                    <button type="button" id="btn-audit-more" class="button" <?php echo count( $metzler_webshield_audit ) === Metzler_Webshield_Audit::PAGE_SIZE ? '' : 'style="display:none;"'; ?> data-before="<?php echo esc_attr( $metzler_webshield_audit ? (int) end( $metzler_webshield_audit )->id : 0 ); ?>"><?php echo esc_html__( 'Load older entries', 'metzler-webshield' ); ?></button>
+                </p>
+            </div>
+        </div>
+
+        <details class="metzler-webshield-tech-log">
+            <summary><?php echo esc_html__( 'Technical log (scanner and firewall)', 'metzler-webshield' ); ?></summary>
+            <div class="postbox metzler-webshield-postbox">
+                <div class="inside">
                         <div class="tablenav top">
                             <div class="alignleft actions">
                                 <button id="btn-refresh-logs" class="button"><?php echo esc_html__("Refresh", "metzler-webshield"); ?></button>
@@ -443,15 +432,16 @@ esc_html(sprintf(esc_html__('... and %d more (see log).', 'metzler-webshield'), 
                                         <tr class="metzler-webshield-row-<?php echo esc_attr($metzler_webshield_log->severity); ?>">
                                             <td><?php echo esc_html(date_i18n(get_option('date_format') . ' ' . get_option('time_format'), strtotime($metzler_webshield_log->time))); ?></td>
                                             <td><span class="metzler-webshield-log-module"><?php echo esc_html($metzler_webshield_log->type); ?></span></td>
-                                            <td class="metzler-webshield-log-severity-<?php echo esc_attr($metzler_webshield_log->severity); ?>"><?php echo wp_kses_post($metzler_webshield_log->message); ?></td>
+                                            <td class="metzler-webshield-log-severity-<?php echo esc_attr($metzler_webshield_log->severity); ?>"><?php echo Metzler_Webshield_Findings::filter_lab_buttons( wp_kses_post($metzler_webshield_log->message) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- kses above ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </tbody>
                         </table>
-                    </div>
                 </div>
             </div>
+        </details>
+    </div>
     <!-- End Tab Protokoll -->
     
     <!-- Tab <?php echo esc_html__("Quarantine", "metzler-webshield"); ?> -->
@@ -485,7 +475,7 @@ esc_html(sprintf(esc_html__('... and %d more (see log).', 'metzler-webshield'), 
                                     <td>
                                         <button type="button" class="button button-small metzler-webshield-q-restore" data-id="<?php echo esc_attr($metzler_webshield_q_file->id); ?>"><?php echo esc_html__("Restore", "metzler-webshield"); ?></button>
                                         <button type="button" class="button button-small button-link-delete metzler-webshield-q-delete" data-id="<?php echo esc_attr($metzler_webshield_q_file->id); ?>" style="color:#d63638; margin-left:10px;"><?php echo esc_html__("Delete", "metzler-webshield"); ?></button>
-                                        <?php if ( Metzler_Webshield::is_cloud_connected() ) : ?>
+                                        <?php if ( ! is_wp_error( Metzler_Webshield_Findings::check_sample( (string) $metzler_webshield_q_file->original_path ) ) ) : ?>
                                             <button type="button" class="button button-small metzler-webshield-q-lab" data-path="<?php echo esc_attr($metzler_webshield_q_file->original_path); ?>"><?php echo esc_html__("Send for analysis", "metzler-webshield"); ?></button>
                                         <?php endif; ?>
                                     </td>
@@ -548,6 +538,16 @@ esc_html(sprintf(esc_html__('... and %d more (see log).', 'metzler-webshield'), 
                         </td>
                     </tr>
                     <tr>
+                        <th scope="row"><?php echo esc_html__( 'Database check', 'metzler-webshield' ); ?></th>
+                        <td>
+                            <label>
+                                <input type="checkbox" id="metzler-webshield-setting-database" <?php checked( get_option( 'metzler_webshield_enable_database', '1' ), '1' ); ?>>
+                                <strong><?php echo esc_html__( 'Search options, posts and pages for injected code', 'metzler-webshield' ); ?></strong>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'Hacked sites often hide redirects to spam or scam pages in the database instead of in files. Reports obfuscated JavaScript, PHP payloads and hidden link blocks; ordinary scripts such as analytics or chat widgets are not reported.', 'metzler-webshield' ); ?></p>
+                        </td>
+                    </tr>
+                    <tr>
                         <th scope="row"><?php echo esc_html__("File Integrity Monitoring (FIM)", "metzler-webshield"); ?></th>
                         <td>
                             <label>
@@ -562,10 +562,37 @@ esc_html(sprintf(esc_html__('... and %d more (see log).', 'metzler-webshield'), 
 /* translators: %d: number of files */
 sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshield"), intval($metzler_webshield_fim_count)); ?></p>
                             <p class="description">
-                                <?php echo esc_html__("The FIM (File Integrity Monitoring) module creates a fingerprint of all files on your server during the first start.", "metzler-webshield"); ?>
-                                <?php echo esc_html__("If a file is changed afterwards without an official update (e.g. through a hacker upload via FTP), the system immediately triggers an alarm.", "metzler-webshield"); ?>
-                                <em><?php echo esc_html__("Recommended for maximum security. If there are strong false alarms caused by exotic caching plugins, this additional module can be deactivated here.", "metzler-webshield"); ?></em>
+                                <?php echo esc_html__("Watches every PHP file in the WordPress directory that is not checked against official checksums: the main directory, themes, premium plugins, mu-plugins, drop-ins and uploads, including .phtml, .phar and similar extensions. A new or changed file without an official update triggers an alarm. Every must-use plugin is reported until you mark it as safe.", "metzler-webshield"); ?>
+                                <?php echo esc_html__("WordPress core and plugins from WordPress.org are compared with their originals instead. Updates installed through WordPress update the baseline automatically; files that change without an update, for example through FTP, are reported.", "metzler-webshield"); ?>
                             </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><?php echo esc_html__( 'Email alerts', 'metzler-webshield' ); ?></th>
+                        <td>
+                            <?php
+                            $metzler_webshield_alert_levels = array(
+                                'error'   => __( 'Only critical findings (recommended)', 'metzler-webshield' ),
+                                'warning' => __( 'All findings', 'metzler-webshield' ),
+                                'off'     => __( 'No emails', 'metzler-webshield' ),
+                            );
+                            ?>
+                            <p style="margin-top:0;">
+                                <label for="metzler-webshield-setting-alert-level"><?php echo esc_html__( 'Send an email after a scan about', 'metzler-webshield' ); ?></label><br>
+                                <select id="metzler-webshield-setting-alert-level">
+                                    <?php foreach ( $metzler_webshield_alert_levels as $metzler_webshield_level => $metzler_webshield_label ) : ?>
+                                        <option value="<?php echo esc_attr( $metzler_webshield_level ); ?>" <?php selected( Metzler_Webshield_Alerts::level(), $metzler_webshield_level ); ?>><?php echo esc_html( $metzler_webshield_label ); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </p>
+                            <p>
+                                <label for="metzler-webshield-setting-alert-email"><?php echo esc_html__( 'Recipient', 'metzler-webshield' ); ?></label><br>
+                                <input type="email" id="metzler-webshield-setting-alert-email" class="regular-text" value="<?php echo esc_attr( (string) get_option( Metzler_Webshield_Alerts::EMAIL_OPTION, '' ) ); ?>" placeholder="<?php echo esc_attr( (string) get_option( 'admin_email' ) ); ?>">
+                            </p>
+                            <p class="description"><?php
+                                /* translators: %d: emails per hour */
+                                echo esc_html( sprintf( __( 'Only findings that are new since the last email are sent, never the list of everything that was checked. A finding is mailed again only if it was resolved and comes back. At most %d emails per hour. Empty recipient: the site\'s administration email address.', 'metzler-webshield' ), Metzler_Webshield_Alerts::MAX_PER_HOUR ) );
+                            ?></p>
                         </td>
                     </tr>
                     <tr>

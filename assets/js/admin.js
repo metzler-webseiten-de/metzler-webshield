@@ -93,6 +93,7 @@ jQuery(document).ready(function($) {
 
     
 
+    // Technical log table (folded away in the audit log tab), then the findings box
     function fetchLogs(callback) {
         $.post(metzler_webshield_ajax.ajax_url, {
             _wpnonce: metzler_webshield_ajax.nonce,
@@ -100,48 +101,37 @@ jQuery(document).ready(function($) {
         }, function(response) {
             if (response.success && response.data.logs) {
                 renderLogs(response.data.logs);
-                // Same rule as Metzler_Webshield_Logger::get_active_threats(): blocked attacks (waf) and system messages are no server threats
-                const threats = response.data.logs.filter(l => (l.severity === 'warning' || l.severity === 'error') && l.type !== 'waf' && l.type !== 'system');
-                
-                let lastScanStart = 0;
-                if (response.data.last_scan_start) {
-                    lastScanStart = new Date(response.data.last_scan_start.replace(' ', 'T')).getTime();
-                }
-                
-                const dashboardThreats = threats.filter(t => {
-                    const logTime = new Date(t.time.replace(' ', 'T')).getTime();
-                    return logTime >= lastScanStart;
-                });
-                
-                issuesFound = dashboardThreats.length;
-                
-                // Update active threats UI on dashboard
-                if (issuesFound > 0) {
-                    $('#active-threats-list').empty();
-                    dashboardThreats.slice(0, 5).forEach(t => {
-                        $('#active-threats-list').append('<li style="margin-bottom:10px;">' + t.message + '</li>');
-                    });
-                    if (dashboardThreats.length > 5) {
-                        $('#active-threats-list').append('<li><em>' + metzler_webshield_ajax.i18n.more_logs.replace('%d', dashboardThreats.length - 5) + '</em></li>');
-                    }
-                    $('#metzler-webshield-active-threats').show();
-                } else {
-                    $('#metzler-webshield-active-threats').hide();
-                }
-                
-                if (scanInProgress && issuesFound > 0) {
-                    setHeroStatus('warning', metzler_webshield_ajax.i18n.hero_risks, metzler_webshield_ajax.i18n.hero_risks_scan);
-                }
-                
-                // Set initial board state properly
-                if (!scanInProgress) {
+            }
+            fetchFindings(callback);
+        }).fail(function() {
+            fetchFindings(callback);
+        });
+    }
+
+    // Findings box: what the scanners found and nothing else. During a scan only what this scan found so far.
+    function fetchFindings(callback) {
+        $.post(metzler_webshield_ajax.ajax_url, {
+            _wpnonce: metzler_webshield_ajax.nonce,
+            action: 'metzler_webshield_get_findings',
+            scan_only: scanInProgress ? 1 : 0
+        }, function(response) {
+            if (response.success) {
+                issuesFound = response.data.count;
+                $('#metzler-webshield-findings-body').html(response.data.html);
+                $('#metzler-webshield-findings-count').text(issuesFound).toggle(issuesFound > 0);
+
+                if (scanInProgress) {
                     if (issuesFound > 0) {
-                        setHeroStatus('warning', metzler_webshield_ajax.i18n.hero_risks, metzler_webshield_ajax.i18n.hero_check_log);
-                    } else {
-                        setHeroStatus('safe', metzler_webshield_ajax.i18n.hero_secure, metzler_webshield_ajax.i18n.hero_guards_active);
+                        setHeroStatus('warning', metzler_webshield_ajax.i18n.hero_risks, metzler_webshield_ajax.i18n.hero_risks_scan);
                     }
+                } else if (issuesFound > 0) {
+                    setHeroStatus('warning', metzler_webshield_ajax.i18n.hero_risks, metzler_webshield_ajax.i18n.hero_check_log);
+                } else {
+                    setHeroStatus('safe', metzler_webshield_ajax.i18n.hero_secure, metzler_webshield_ajax.i18n.hero_guards_active);
                 }
             }
+            if (callback) callback();
+        }).fail(function() {
             if (callback) callback();
         });
     }
@@ -211,18 +201,15 @@ jQuery(document).ready(function($) {
             action: 'metzler_webshield_process_queue'
         }, function(response) {
             if (response.success) {
+                if (response.data.report) {
+                    $('#metzler-webshield-scan-report').html(response.data.report);
+                }
                 if (response.data.status === 'processing') {
                     $('#scan-status-text').text(response.data.message);
                     currentModule = response.data.task;
                     updateScanStage(currentModule);
-                    
-                    // Requests now carry several seconds of work each, so the bar approaches 95% instead of stepping 2%
-                    let w = parseInt($('#scan-progress-fill').css('width')) / $('#scan-progress-fill').parent().width() * 100;
-                    if (w < 95) $('#scan-progress-fill').css('width', (w + (95 - w) * 0.15) + '%');
-                    
-                    $('#scan-eta').hide();
 
-                    fetchLogs();
+                    fetchFindings();
                     processQueue();
                 } else if (response.data.status === 'complete') {
                     finishScan();
@@ -237,30 +224,48 @@ jQuery(document).ready(function($) {
         });
     }
 
+    // One line with the current step and a bar that moves by steps: each step owns an equal share of the
+    // bar and creeps towards its end while it runs (a step carries several seconds of work per request)
+    const scanStep = $('#scan-step');
+    const stageOrder = scanStep.length ? (scanStep.data('order') || []) : [];
+    const stageLabels = scanStep.length ? (scanStep.data('labels') || {}) : {};
+    let stageState = { task: '', inner: 0, percent: 0 };
+
+    function setProgress(percent) {
+        stageState.percent = Math.max(stageState.percent, Math.min(100, percent));
+        $('#scan-progress-fill').css('width', stageState.percent + '%');
+    }
+
     function updateScanStage(currentTask) {
-        const stagesOrder = ['init', 'scan_updates', 'scan_plugins', 'scan_core', 'scan_files', 'scan_fim', 'scan_config', 'scan_vulnerabilities'];
-        
         if (currentTask === 'complete') {
-            $('.scan-stage').show().removeClass('active').addClass('completed');
-            $('.scan-stage[data-stage="complete"]').show();
+            setProgress(100);
+            $('#scan-step-counter').text('');
+            return;
+        }
+        if (currentTask === 'init') {
+            stageState = { task: 'init', inner: 0, percent: 0 };
+            setProgress(3);
+            $('#scan-stage-label').text(stageLabels.init || '');
+            $('#scan-step-counter').text('');
             return;
         }
 
-        let foundCurrent = false;
-        stagesOrder.forEach(function(stage) {
-            const el = $('.scan-stage[data-stage="' + stage + '"]');
+        if (stageState.task !== currentTask) {
+            stageState.task = currentTask;
+            stageState.inner = 0;
+        }
+        stageState.inner += (1 - stageState.inner) * 0.15;
 
-
-            if (stage === currentTask) {
-                foundCurrent = true;
-                el.show().removeClass('completed skipped').addClass('active');
-            } else if (!foundCurrent) {
-                el.show().removeClass('active skipped').addClass('completed');
-            } else {
-                el.show().removeClass('active completed skipped');
-            }
-        });
-        $('.scan-stage[data-stage="complete"]').hide();
+        const index = stageOrder.indexOf(currentTask);
+        if (index === -1) {
+            // Task of an add-on that is not in the list
+            setProgress(stageState.percent + (95 - stageState.percent) * 0.1);
+            $('#scan-stage-label').text(currentTask);
+            return;
+        }
+        setProgress(3 + 94 * (index + stageState.inner * 0.95) / stageOrder.length);
+        $('#scan-stage-label').text(stageLabels[currentTask] || currentTask);
+        $('#scan-step-counter').text(metzler_webshield_ajax.i18n.scan_step.replace('%1$d', index + 1).replace('%2$d', stageOrder.length));
     }
 
     $('#btn-start-scan').on('click', function() {
@@ -270,12 +275,15 @@ jQuery(document).ready(function($) {
         $('#metzler-webshield-scan-controls').hide();
         $('#scan-progress-wrapper').show();
         $('#btn-cancel-scan').show();
-        $('#scan-progress-fill').css('width', '5%');
         $('#scan-status-text').text(metzler_webshield_ajax.i18n.init_scan);
-        
+
         updateScanStage('init');
-        
+
         setHeroStatus('scanning', metzler_webshield_ajax.i18n.hero_scan_running, metzler_webshield_ajax.i18n.hero_scan_desc);
+        // The findings of this scan replace the list as they come in
+        $('#metzler-webshield-scan-report').empty();
+        $('#metzler-webshield-findings-body').empty();
+        $('#metzler-webshield-findings-count').hide();
         
         $.post(metzler_webshield_ajax.ajax_url, {
             _wpnonce: metzler_webshield_ajax.nonce,
@@ -309,6 +317,7 @@ jQuery(document).ready(function($) {
                 action: 'metzler_webshield_cancel_scan'
             }, function(response) {
                 setHeroStatus('warning', metzler_webshield_ajax.i18n.hero_scan_aborted, metzler_webshield_ajax.i18n.hero_aborted_desc);
+                $('#metzler-webshield-scan-report').empty();
                 fetchLogs();
             });
         });
@@ -318,10 +327,8 @@ jQuery(document).ready(function($) {
         scanInProgress = false;
         
         
-        $('#scan-eta').hide();
         $('#btn-cancel-scan').hide();
-        
-        $('#scan-progress-fill').css('width', '100%');
+
         updateScanStage('complete');
         
         const now = new Date().toLocaleString();
@@ -341,7 +348,43 @@ jQuery(document).ready(function($) {
         });
     }
 
-    $('#btn-refresh-logs').on('click', fetchLogs);
+    $('#btn-refresh-logs').on('click', function() { fetchLogs(); });
+
+    // --- Audit log: filter by category, page backwards ---
+    let auditCategory = '';
+
+    function loadAudit(before) {
+        const tbody = $('#metzler-webshield-audit-body');
+        const more = $('#btn-audit-more');
+        more.prop('disabled', true);
+        $.post(metzler_webshield_ajax.ajax_url, {
+            _wpnonce: metzler_webshield_ajax.nonce,
+            action: 'metzler_webshield_get_audit',
+            category: auditCategory,
+            before: before || 0
+        }, function(response) {
+            more.prop('disabled', false);
+            if (!response.success) return;
+            if (!before) tbody.empty();
+            tbody.append(response.data.html);
+            if (tbody.children().length === 0) {
+                tbody.append($('<tr class="metzler-webshield-audit-empty"><td colspan="5" style="text-align:center;"></td></tr>').find('td').text(tbody.data('empty')).end());
+            }
+            more.data('before', response.data.last_id).toggle(!!response.data.more);
+        }).fail(function() {
+            more.prop('disabled', false);
+        });
+    }
+
+    $('.metzler-webshield-audit-filter').on('click', 'button', function() {
+        $(this).addClass('is-active').siblings().removeClass('is-active');
+        auditCategory = String($(this).data('category') || '');
+        loadAudit(0);
+    });
+
+    $('#btn-audit-more').on('click', function() {
+        loadAudit($(this).data('before'));
+    });
     
     $('#btn-clear-logs').on('click', function() {
         showConfirm(metzler_webshield_ajax.i18n.confirm_clear_log, function() {
@@ -350,10 +393,7 @@ jQuery(document).ready(function($) {
                 action: 'metzler_webshield_clear_logs'
             }, function(response) {
                 if(response.success) {
-                    fetchLogs(function() {
-                        setHeroStatus('safe', metzler_webshield_ajax.i18n.hero_secure, metzler_webshield_ajax.i18n.hero_log_cleared);
-                        issuesFound = 0;
-                    });
+                    fetchLogs();
                 }
             });
         });
@@ -392,6 +432,70 @@ jQuery(document).ready(function($) {
                 fetchLogs();
             }
         });
+    });
+
+    // Modified core and plugin files: compare with and restore the verified original from WordPress.org
+    function showDiffModal(html) {
+        let modal = $('#metzler-webshield-diff-modal');
+        if (modal.length === 0) {
+            modal = $('<div id="metzler-webshield-diff-modal"><div class="metzler-webshield-diff-dialog">'
+                + '<div class="metzler-webshield-diff-head"><h3></h3><button type="button" class="button metzler-webshield-diff-close"></button></div>'
+                + '<div class="metzler-webshield-diff-body"></div></div></div>').appendTo('body');
+            modal.on('click', function(e) {
+                if (e.target === this || $(e.target).hasClass('metzler-webshield-diff-close')) modal.hide();
+            });
+            $(document).on('keydown', function(e) {
+                if (e.key === 'Escape') modal.hide();
+            });
+        }
+        modal.find('h3').text(metzler_webshield_ajax.i18n.diff_title);
+        modal.find('.metzler-webshield-diff-close').text(metzler_webshield_ajax.i18n.close);
+        modal.find('.metzler-webshield-diff-body').html(html);
+        modal.css('display', 'flex');
+    }
+
+    $(document).on('click', '.metzler-webshield-q-diff', function(e) {
+        e.preventDefault();
+        const btn = $(this);
+        showDiffModal('<p>' + escapeHtml(metzler_webshield_ajax.i18n.diff_loading) + '</p>');
+        $.post(metzler_webshield_ajax.ajax_url, {
+            _wpnonce: metzler_webshield_ajax.nonce,
+            action: 'metzler_webshield_original_diff',
+            path: btn.data('path')
+        }, function(response) {
+            if (response.success) {
+                // Built by wp_text_diff() on the server, every line of both files is escaped there
+                showDiffModal(response.data.html);
+            } else {
+                showDiffModal('<p>' + escapeHtml(response.data && response.data.message ? response.data.message : metzler_webshield_ajax.i18n.generic_error) + '</p>');
+            }
+        }).fail(function() {
+            showDiffModal('<p>' + escapeHtml(metzler_webshield_ajax.i18n.connection_error) + '</p>');
+        });
+    });
+
+    $(document).on('click', '.metzler-webshield-q-original', function(e) {
+        e.preventDefault();
+        const btn = $(this);
+        showConfirm(metzler_webshield_ajax.i18n.restore_confirm, function() {
+            btn.prop('disabled', true).text(metzler_webshield_ajax.i18n.restoring);
+            $.post(metzler_webshield_ajax.ajax_url, {
+                _wpnonce: metzler_webshield_ajax.nonce,
+                action: 'metzler_webshield_restore_original',
+                path: btn.data('path')
+            }, function(response) {
+                if (response.success) {
+                    showToast(metzler_webshield_ajax.i18n.restored);
+                    fetchLogs();
+                } else {
+                    btn.prop('disabled', false).text(metzler_webshield_ajax.i18n.restore_title.replace('?', ''));
+                    showToast(response.data && response.data.message ? response.data.message : metzler_webshield_ajax.i18n.generic_error, 'error');
+                }
+            }).fail(function() {
+                btn.prop('disabled', false);
+                showToast(metzler_webshield_ajax.i18n.connection_error, 'error');
+            });
+        }, metzler_webshield_ajax.i18n.restore_title);
     });
 
     $(document).on('click', '.metzler-webshield-delete-user', function(e) {
@@ -612,7 +716,7 @@ jQuery(document).ready(function($) {
                     html += '<td>';
                     html += '<button type="button" class="button button-small metzler-webshield-q-restore" data-id="' + escapeHtml(f.id) + '">' + metzler_webshield_ajax.i18n.restore + '</button> ';
                     html += '<button type="button" class="button button-small metzler-webshield-q-delete" data-id="' + escapeHtml(f.id) + '" style="color:#d63638;">' + metzler_webshield_ajax.i18n.delete_permanent + '</button>';
-                    if (metzler_webshield_ajax.lab_enabled) {
+                    if (f.lab_ok) {
                         html += ' <button type="button" class="button button-small metzler-webshield-q-lab" data-path="' + escapeHtml(f.original_path) + '">' + metzler_webshield_ajax.i18n.lab_send + '</button>';
                     }
                     html += '</td></tr>';
@@ -659,6 +763,7 @@ jQuery(document).ready(function($) {
         const fimEnabled = $('#metzler-webshield-setting-fim').is(':checked') ? '1' : '0';
         const coreEnabled = $('#metzler-webshield-setting-core').is(':checked') ? '1' : '0';
         const filesEnabled = $('#metzler-webshield-setting-files').is(':checked') ? '1' : '0';
+        const databaseEnabled = $('#metzler-webshield-setting-database').is(':checked') ? '1' : '0';
         const updatesEnabled = $('#metzler-webshield-setting-updates').is(':checked') ? '1' : '0';
         const pluginsEnabled = $('#metzler-webshield-setting-plugins').is(':checked') ? '1' : '0';
         const wafEnabled = $('#metzler-webshield-setting-waf').is(':checked') ? '1' : '0';
@@ -679,6 +784,9 @@ jQuery(document).ready(function($) {
             enable_fim: fimEnabled,
             enable_core: coreEnabled,
             enable_files: filesEnabled,
+            enable_database: databaseEnabled,
+            alert_level: $('#metzler-webshield-setting-alert-level').val(),
+            alert_email: $('#metzler-webshield-setting-alert-email').val(),
             enable_updates: updatesEnabled,
             enable_plugins: pluginsEnabled,
             enable_waf: wafEnabled,

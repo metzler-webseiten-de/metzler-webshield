@@ -1,0 +1,10 @@
+# Rules left out because they raised false alarms on clean WordPress plugins.
+# Test corpus 2026-12-12: 25,888 PHP files of 20 popular wordpress.org plugins (WooCommerce, Elementor,
+# Yoast SEO, Jetpack, Wordfence, UpdraftPlus, WP File Manager, W3 Total Cache and others).
+# Format: <source>:<rule>  # reason
+php-malware-finder:NonPrintableChars   # 153 files: binary data and translations in clean plugins
+php-malware-finder:ObfuscatedPhp       # 132 files: matches ordinary code (concatenation, variable functions)
+php-malware-finder:DodgyPhp            # 40 files: legitimate eval, include and callback use
+php-malware-finder:DodgyStrings        # 21 files: generic strings used by hosting and backup plugins
+php-malware-finder:DangerousPhp        # 6 files: counts common functions, hits server tools
+php-malware-finder:Websites            # 1 file: names of legitimate services

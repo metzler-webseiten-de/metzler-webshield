@@ -1,6 +1,17 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) exit;
 class Metzler_Webshield_Scanner_Files {
+
+    /** Injected code sits at the start or end of a file; huge files (bundled libraries, dumps) are read up to here. */
+    const MAX_READ_BYTES = 3 * 1024 * 1024;
+
+    /**
+     * Signatures that describe what legitimate plugins also do (calling a method named in the request, writing
+     * uploaded base64 data to a file). Good for unknown files, too loose for plugin files that match their release
+     * on wordpress.org: in 20 popular plugins they hit Elementor and UpdraftPlus. Those files only get the
+     * signatures of real malware.
+     */
+    const HEURISTIC_RULES = array( 'dyn-exec-input', 'rot13-static', 'system-cmd-input', 'dropper-base64-file' );
     public function run_step($payload): array {
         $step = $payload['step'] ?? 'init';
         
@@ -38,6 +49,7 @@ class Metzler_Webshield_Scanner_Files {
             
             $total = count($directories);
             $end = min($index + $batch_size, $total);
+            $checked = 0;
             $upload_dir = wp_upload_dir();
             $uploads_base = str_replace('\\', '/', $upload_dir['basedir']);
             
@@ -51,8 +63,6 @@ class Metzler_Webshield_Scanner_Files {
               if ( !is_array($core_checksums_en) ) $core_checksums_en = array();
               $plugin_verified = get_transient( 'metzler_webshield_plugin_verified' );
               if ( !is_array($plugin_verified) ) $plugin_verified = array();
-              $whitelist = get_option( 'metzler_webshield_whitelist', array() );
-              if ( !is_array($whitelist) ) $whitelist = array();
             
             // Malware Signatures (Heuristics) - Obfuscated in code to prevent self-detection (False Positive on scanner itself)
             $malware_patterns = array(
@@ -80,7 +90,8 @@ class Metzler_Webshield_Scanner_Files {
                 //    included and deleted) and the one-shot tools sent through them
                 'request-char-decoder' => array( 'chr\s*\((?:\s*\()*\s*\(int\)\s*\\$\w+\s*\)\s*-\s*ord\s*\(', __('Request data decoded character by character into code (remote controlled backdoor)', 'metzler-webshield') ),
                 'temp-include-unlink' => array( 'include(?:_once)?\s*\(?\s*(\\$\w+)\s*\)?\s*;\s*@?\s*unlink\s*\(\s*\1\s*\)', __('Code written to a temporary file, run and deleted right away (dropper heuristic)', 'metzler-webshield') ),
-                'eval-input-closing-tag' => array( '^(?=.*\\$_(?:POST|REQUEST|COOKIE)\b).*eval\s*\(\s*["\']\?>["\']\s*\.\s*\\$\w+', __('Request data run as PHP code (remote controlled backdoor)', 'metzler-webshield') ),
+                // The request check is a separate condition (third value): as a lookahead over the whole file it ran out of backtracking on large files and silently missed
+                'eval-input-closing-tag' => array( 'eval\s*\(\s*["\']\?>["\']\s*\.\s*\\$\w+', __('Request data run as PHP code (remote controlled backdoor)', 'metzler-webshield'), '\\$_(?:POST|REQUEST|COOKIE)\b' ),
                 'backdoor-tool-exit' => array( 'die\s*\(\s*["\']!(?:end|ended|success)!["\']\s*\)', __('Exit marker of a backdoor tool that reports its result to the attacker', 'metzler-webshield') )
             );
             
@@ -96,9 +107,10 @@ class Metzler_Webshield_Scanner_Files {
                     if ( is_file($full_path) ) {
                         $relative_path = ltrim(str_replace(ABSPATH, '', $full_path), '/\\');
                         $relative_path = str_replace('\\', '/', $relative_path);
-                        if ( in_array($relative_path, $whitelist, true) || Metzler_Webshield_Storage::is_own_file($full_path) ) {
+                        if ( Metzler_Webshield_Storage::is_own_file($full_path) || Metzler_Webshield_Findings::is_ignored( $relative_path ) ) {
                             continue;
                         }
+                        $checked++;
 
                         $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
                         $basename = strtolower(basename($file));
@@ -162,18 +174,62 @@ class Metzler_Webshield_Scanner_Files {
                             $threat_reason = __('Hidden file with PHP code, disguised as a lock or data file (tool of a remote controlled backdoor).', 'metzler-webshield');
                         }
 
-                        // Rule 3: Scan PHP files (anywhere) for malware heuristics
-                        if ( !$threat_found && in_array($ext, array('php', 'phtml', 'php5')) && ! $this->is_verified_original( $relative_path, $full_path, $core_checksums, $core_checksums_en, $plugin_verified ) ) {
+                        // Rule 3: Scan PHP files (anywhere) for malware heuristics. Only core files that match
+                        // WordPress.org are skipped. Plugin files are checked even when they match their release on
+                        // wordpress.org: plugin updates are published by the authors without a review, and hijacked
+                        // author accounts have shipped backdoors that way (June 2024).
+                        if ( !$threat_found && in_array($ext, array('php', 'phtml', 'php5')) && ! $this->is_verified_original( $relative_path, $full_path, $core_checksums, $core_checksums_en ) ) {
                             
                             // Heuristic scan
-                            $content = file_get_contents($full_path);
+                            $content = (string) file_get_contents( $full_path, false, null, 0, self::MAX_READ_BYTES );
+                            $size = (int) @filesize( $full_path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+                            if ( $size > self::MAX_READ_BYTES ) {
+                                // ...and the last 512 KB, where droppers append themselves
+                                $handle = @fopen( $full_path, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+                                if ( $handle ) {
+                                    fseek( $handle, -512 * 1024, SEEK_END );
+                                    $content .= "\n" . (string) fread( $handle, 512 * 1024 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+                                    fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+                                }
+                            }
+                            $is_wporg = isset( $plugin_verified[ $relative_path ] ) && Metzler_Webshield_Scanner_Core::hash_matches( $plugin_verified[ $relative_path ], md5_file( $full_path ) );
                             foreach ( $malware_patterns as $rule_id => $rule ) {
+                                if ( $is_wporg && in_array( $rule_id, self::HEURISTIC_RULES, true ) ) continue;
+                                if ( isset( $rule[2] ) && ! preg_match( '/' . $rule[2] . '/', $content ) ) continue;
                                 // Firewall logs record attack payloads behind an exit guard, where they never run
                                 if ( preg_match('/' . $rule[0] . '/is', $content) && ! self::is_inert_php($full_path) ) {
                                     $threat_found = true;
                                     $threat_rule = $rule_id;
                                     $threat_reason = __('Malware signature found:', 'metzler-webshield') . ' ' . $rule[1];
+                                    if ( $is_wporg ) {
+                                        $threat_rule .= '-wporg';
+                                        $threat_reason .= ' ' . __('The file is identical to the release on wordpress.org: either the plugin itself was compromised (supply chain attack), or this is a false alarm. Check whether there are reports about this plugin version before you delete anything.', 'metzler-webshield');
+                                    }
                                     break;
+                                }
+                            }
+
+                            // Community signatures (open YARA rule sets, see signatures/LICENSES.md). Also for plugin
+                            // files identical to their wordpress.org release: a backdoor shipped in an official
+                            // update matches its checksums, only the content gives it away. There only the rules
+                            // for known malware, like the built-in heuristics are skipped there.
+                            if ( ! $threat_found ) {
+                                $signature = Metzler_Webshield_Signatures::match( $content, $size, $is_wporg );
+                                if ( $signature && ! self::is_inert_php($full_path) ) {
+                                    $threat_found = true;
+                                    $threat_rule = 'sig:' . $signature['id'];
+                                    $threat_reason = sprintf(
+                                        /* translators: 1: description of the malware, 2: rule name, 3: rule author, 4: rule set */
+                                        __('Malware signature found: %1$s (rule %2$s by %3$s, %4$s)', 'metzler-webshield'),
+                                        '' !== $signature['description'] ? $signature['description'] : $signature['name'],
+                                        $signature['name'],
+                                        '' !== $signature['author'] ? $signature['author'] : __('unknown author', 'metzler-webshield'),
+                                        $signature['source_name']
+                                    );
+                                    if ( $is_wporg ) {
+                                        $threat_rule .= '-wporg';
+                                        $threat_reason .= ' ' . __('The file is identical to the release on wordpress.org: either the plugin itself was compromised (supply chain attack), or this is a false alarm. Check whether there are reports about this plugin version before you delete anything.', 'metzler-webshield');
+                                    }
                                 }
                             }
                         }
@@ -196,11 +252,12 @@ class Metzler_Webshield_Scanner_Files {
             
             if ( $end >= $total ) {
                 Metzler_Webshield_Logger::log(__("Deep scan of the file system completed.", "metzler-webshield"), "files", "success");
-                return array('complete' => true, 'message' => __('Deep scan completed.', 'metzler-webshield'));
+                return array('complete' => true, 'checked' => $checked, 'message' => __('Deep scan completed.', 'metzler-webshield'));
             }
             
             return array(
                 'complete' => false,
+                'checked' => $checked,
                 'next_payload' => isset($payload['directories']) ? array('step' => 'process', 'directories' => $directories, 'index' => $end) : array('step' => 'process', 'index' => $end),
                 /* translators: 1: current index, 2: total directories */
                 'message' => sprintf(__('Scanning directories (%1$d/%2$d)...', 'metzler-webshield'), $end, $total)
@@ -346,9 +403,13 @@ class Metzler_Webshield_Scanner_Files {
         return $denies_php && $allowed_names >= 3;
     }
 
-    private function is_verified_original( string $relative_path, string $full_path, array $core_checksums, array $core_checksums_en, array $plugin_verified ): bool {
+    /**
+     * True for core files that match WordPress.org and for files the lab marked clean. Plugin files matching
+     * wordpress.org are no longer skipped, see Rule 3.
+     */
+    private function is_verified_original( string $relative_path, string $full_path, array $core_checksums, array $core_checksums_en ): bool {
         $expected = array();
-        foreach ( array( $core_checksums, $core_checksums_en, $plugin_verified ) as $source ) {
+        foreach ( array( $core_checksums, $core_checksums_en ) as $source ) {
             if ( isset($source[$relative_path]) ) {
                 $expected[] = $source[$relative_path];
             }

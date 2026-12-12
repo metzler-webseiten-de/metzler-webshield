@@ -3,7 +3,7 @@ Contributors: metzler-webseiten, metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.4.2
+Stable tag: 2.5.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -18,11 +18,17 @@ Metzler Webshield is an enterprise-grade security solution for WordPress. It uti
 
 *   **Real-time Web Application Firewall (WAF):** Blocks SQL Injections, Cross-Site Scripting (XSS), path traversal and malicious bots before they reach WordPress.
 *   **Rate Limiting:** Throttles aggressive scrapers and floods; verified search engines and logged-in users are exempt.
-*   **File Integrity Monitoring (FIM):** Tracks all file changes in your WP environment and alerts you to unauthorized modifications or hacker uploads.
+*   **File Integrity Monitoring (FIM):** Watches every PHP file in the WordPress directory that is not compared with official checksums (main directory, themes, premium plugins, mu-plugins, drop-ins, uploads; also .phtml, .phar and similar) and alerts you to unauthorized changes or hacker uploads. Updates through WordPress refresh the baseline automatically. Every must-use plugin is reported until you mark it as safe.
+*   **Database Check:** Finds obfuscated JavaScript, PHP payloads and hidden spam links injected into options, posts and pages.
+*   **Community Signatures:** Several hundred web shell and backdoor rules from open YARA rule sets, converted for PHP and tested against clean WordPress plugins.
+*   **Exposed Files:** Reports wp-config backups, .env files, database dumps, the debug log, a .git directory and directory listings that anyone can download.
+*   **Email Alerts:** After a scan you get an email only about findings that are new since the last one, at most 5 per hour.
 *   **Core & Plugin Signature Check:** Compares WordPress core and plugin files with the official checksums from WordPress.org.
 *   **Heuristic Malware Scanner:** Performs deep-scans on your file system to detect obfuscated backdoors, web shells, and malicious code injections.
 *   **Bot Protection:** Defends your login screen against automated brute-force attacks and user enumeration.
-*   **Smart Quarantine:** Safely isolates suspicious files, allowing for easy 1-click restoration.
+*   **Smart Quarantine:** Safely isolates suspicious files, allowing for easy 1-click restoration. "Mark as safe" holds only for the checked content: if the file changes later, it is reported again.
+*   **Audit Log:** Records sign-ins (also failed and held ones), user and role changes, plugin, theme and core changes, files deleted or edited through WordPress and important settings, each with user and IP address. Stored only on your site for 90 days.
+*   **Clear scan report:** The Smart Scan shows a progress bar and every check with the number of files, database entries and components it went through; below it only what it found.
 *   **GDPR-Compliant:** Made in Germany. Designed with privacy in mind. Normal website visitors are never tracked.
 
 All features of this plugin work locally and without an account. Optionally, you can connect your site to the Metzler Webshield Threat Intelligence Cloud with a free key: the firewall then receives the community cloud rules every hour (published 7 days after the Pro channel), your WordPress core, plugins and themes are checked for known vulnerabilities, and you can choose to share attack telemetry.
@@ -61,6 +67,7 @@ This service is provided by Metzler IT: [Terms of Service](https://metzler-websh
 == Third-party libraries ==
 
 *   Chart.js 4.5.1 (MIT License) – https://github.com/chartjs/Chart.js – bundled as `assets/js/chart.min.js`, unmodified build from the official release.
+*   Malware signatures converted from open YARA rule sets, bundled as `includes/scanner/signatures/community-signatures.php`: signature-base by Florian Roth and contributors (Detection Rule License 1.1) – https://github.com/Neo23x0/signature-base – and php-malware-finder by Julien Voisin and contributors (GNU LGPL v3) – https://github.com/jvoisin/php-malware-finder. Authors, versions and changes: `includes/scanner/signatures/LICENSES.md`. Every finding names the rule and its author.
 
 == Installation ==
 
@@ -84,6 +91,20 @@ Only checksum requests to WordPress.org during scans and an anonymous request fo
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.5.0 =
+* Added: Community malware signatures. 538 web shell and backdoor rules from the open YARA rule sets signature-base (Florian Roth and contributors, Detection Rule License 1.1) and php-malware-finder (Julien Voisin and contributors, LGPL v3), converted for PHP and evaluated by the plugin itself, so no YARA library is needed on the server. Rules that raised false alarms on popular plugins are left out. Every finding names the rule, its author and the rule set. The signatures are stored encoded so that virus scanners on the server do not take the plugin itself for malware.
+* Added: Plugin files identical to their release on WordPress.org are searched for malware as well. WordPress.org publishes plugin updates without a review, and hijacked author accounts have shipped backdoors in official updates. A finding there is marked as a possible supply chain attack; generic heuristics that match legitimate code are not applied to these files.
+* Added: "Show differences" and "Restore original" for modified core and plugin files. The file is compared side by side with its original from WordPress.org; restoring moves the modified file to the quarantine first and only uses an original whose checksum matches the official one.
+* Added: Database check for code injected into options, posts and pages: obfuscated JavaScript, stored PHP payloads and hidden spam link blocks.
+* Added: Exposed files check for wp-config backups, .env files, database dumps, the debug log, a .git directory and directory listings that anyone can download. Only files that exist are requested, and only when the web server really hands them out.
+* Added: Audit log of sign-ins (also failed and held ones), user and role changes, plugin, theme and core changes, files deleted or edited through WordPress and important settings, each with user and IP address. It stays on the site for 90 days and cannot be cleared from the dashboard.
+* Added: Email alerts after a scan, only about findings that are new since the last email, at most 5 per hour, as an HTML email with a plain text part.
+* Changed: File Integrity Monitoring watches every PHP file in the WordPress directory that is not compared with official checksums: the main directory and folders next to WordPress, themes, premium plugins, mu-plugins, drop-ins and uploads, including .phtml, .phar, .inc and similar extensions. On the first scan after the update the newly watched files are taken as they are; from then on new and changed files are reported. Updates installed through WordPress update the baseline automatically.
+* Added: Every must-use plugin is reported until it is marked as safe; a new one is reported as critical. Must-use plugins run on every request and do not show up among the normal plugins, so backdoors like to hide there.
+* Changed: The Smart Scan lists every check with the number of files, database entries or components it went through and how long the scan took, with the findings below.
+* Changed: "Mark as safe" holds only for the content that was checked: if the file changes later, it is reported again.
+* Fixed: "Send for analysis" is only offered for files that can actually be sent.
 
 = 2.4.2 =
 * Added: Detection of generated backdoors that change every variable name, key and file name per copy: they decode a POST field character by character into PHP code, write it to a hidden temporary file, include it and delete it right away. Three independent signatures (the decoder loop, run-and-delete of a temporary file, request data run through eval) catch each copy.

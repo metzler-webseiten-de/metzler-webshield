@@ -20,7 +20,7 @@ class Metzler_Webshield_Auto_Submit {
 
     const OPTION            = 'metzler_webshield_auto_submit';
     const MODES             = array( 'ask', 'always', 'never' );
-    const DB_VERSION        = '2';
+    const DB_VERSION        = '3';
     const DB_VERSION_OPTION = 'metzler_webshield_files_db_version';
     const DAILY_TRANSIENT   = 'metzler_webshield_auto_submit_daily';
     const BACKOFF_TRANSIENT = 'metzler_webshield_auto_submit_backoff';
@@ -71,6 +71,12 @@ class Metzler_Webshield_Auto_Submit {
             $wpdb->query( "UPDATE $table_name SET state = 'new' WHERE state IN ('unknown','queued','known')" );
             $wpdb->query( "UPDATE $table_name SET checked_at = '2000-01-01 00:00:00'" );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        } elseif ( $installed === '2' ) {
+            // Up to 2.5.0 a file integrity alert (own theme deployed, file edited) counted as a scanner finding,
+            // so own code was offered for upload. Waiting files are compared again with the corrected rule.
+            global $wpdb;
+            $table_name = self::table(); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
+            $wpdb->query( "UPDATE $table_name SET state = 'new' WHERE state = 'unknown'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         }
     }
 
@@ -255,6 +261,8 @@ class Metzler_Webshield_Auto_Submit {
 
     /**
      * Files a scanner reported with exactly this content, as "path_hash|sha256" keys.
+     * File integrity alerts don't count: a new or changed file says nothing about its content, and for a
+     * custom theme or plugin every deployment is one. Those files are only sent when the API asks for them.
      */
     private static function flagged( array $rows ): array {
         $findings_table = Metzler_Webshield_Findings::table_if_exists();
@@ -264,7 +272,7 @@ class Metzler_Webshield_Auto_Submit {
         foreach ( array_chunk( array_unique( wp_list_pluck( $rows, 'path_hash' ) ), 500 ) as $chunk ) {
             $in = implode( ',', array_map( function ( $hash ) { return "'" . esc_sql( $hash ) . "'"; }, $chunk ) );
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-            foreach ( $wpdb->get_results( "SELECT path_hash, sha256 FROM $findings_table WHERE path_hash IN ($in)" ) as $finding ) {
+            foreach ( $wpdb->get_results( "SELECT path_hash, sha256 FROM $findings_table WHERE path_hash IN ($in) AND source != 'fim'" ) as $finding ) {
                 $flagged[ $finding->path_hash . '|' . $finding->sha256 ] = true;
             }
         }

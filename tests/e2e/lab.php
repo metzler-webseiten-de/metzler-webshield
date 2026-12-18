@@ -68,6 +68,11 @@ $premium_rel = 'wp-content/plugins/mw-e2e-premium/mw-e2e-premium.php';
 wp_mkdir_p( ABSPATH . dirname( $premium_rel ) );
 file_put_contents( ABSPATH . $premium_rel, "<?php\n/*\n * Plugin Name: MW E2E Premium\n * Version: 1.0.0\n */\n" );
 $premium_sha = hash_file( 'sha256', ABSPATH . $premium_rel );
+// A custom theme file that only the file integrity monitoring reported (deployed or edited): own code, not offered
+$theme_rel = 'wp-content/themes/mw-e2e-custom/functions.php';
+wp_mkdir_p( ABSPATH . dirname( $theme_rel ) );
+file_put_contents( ABSPATH . $theme_rel, "<?php\n// e2e: custom theme file\nadd_action( 'init', '__return_false' );\n" );
+Metzler_Webshield_Findings::report( $theme_rel, ABSPATH . $theme_rel, 'fim', 'fim-new' );
 
 update_option( Metzler_Webshield_Auto_Submit::OPTION, 'ask' );
 $requests = array();
@@ -87,6 +92,7 @@ foreach ( $lookups as $lookup ) {
 if ( ( $compared[ $premium_rel ]['component']['slug'] ?? '' ) !== 'mw-e2e-premium' || $compared[ $premium_rel ]['component']['version'] !== '1.0.0' ) $fail( 'The premium file was not compared with its plugin version.' );
 if ( ! Metzler_Webshield_Auto_Submit::should_ask() ) $fail( 'The dashboard does not ask about the reported unknown files.' );
 if ( in_array( $premium_rel, Metzler_Webshield_Auto_Submit::pending()['files'], true ) ) $fail( 'An unreported premium file is offered for upload.' );
+if ( in_array( $theme_rel, Metzler_Webshield_Auto_Submit::pending()['files'], true ) ) $fail( 'A custom theme file with only a file integrity alert is offered for upload.' );
 echo 'lookup: ' . count( $compared ) . " files compared, nothing uploaded while asking\n";
 
 $requests = array();

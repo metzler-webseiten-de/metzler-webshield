@@ -181,23 +181,30 @@ if ( ! defined( 'ABSPATH' ) ) exit;
     </div>
 
     <?php if ( Metzler_Webshield_Auto_Submit::should_ask() ) : $metzler_webshield_pending = Metzler_Webshield_Auto_Submit::pending(); ?>
-    <div id="metzler-webshield-auto-submit-card" class="metzler-webshield-postbox" style="margin-bottom:20px;">
-        <h3 style="margin-top:0;"><?php echo esc_html( sprintf( /* translators: %d: number of files */ _n( '%d file should be checked', '%d files should be checked', $metzler_webshield_pending['count'], 'metzler-webshield' ), $metzler_webshield_pending['count'] ) ); ?></h3>
-        <p><?php echo esc_html__("The scanner reported these files of premium plugins or themes, or they differ from the original of their plugin version. Do you want to send them to Metzler Webshield for analysis? This helps to fix false alarms and to detect modified plugins. File content, hash, size and the path relative to the WordPress directory are sent, never files from the uploads folder. With \"Always send automatically\", such files found later are sent without asking again. You can change this anytime under Settings > Unknown files.", "metzler-webshield"); ?></p>
-        <details style="margin-bottom:12px;">
-            <summary><?php echo esc_html__("Show files", "metzler-webshield"); ?></summary>
-            <ul style="margin:8px 0 0 18px; list-style:disc;">
-                <?php foreach ( $metzler_webshield_pending['files'] as $metzler_webshield_file ) : ?>
-                    <li><code style="word-break:break-all;"><?php echo esc_html( $metzler_webshield_file ); ?></code></li>
-                <?php endforeach; ?>
-                <?php if ( $metzler_webshield_pending['count'] > count( $metzler_webshield_pending['files'] ) ) : ?>
-                    <li><?php echo esc_html( sprintf( /* translators: %d: number of further files */ __( 'and %d more', 'metzler-webshield' ), $metzler_webshield_pending['count'] - count( $metzler_webshield_pending['files'] ) ) ); ?></li>
-                <?php endif; ?>
-            </ul>
-        </details>
-        <button type="button" class="button button-primary metzler-webshield-auto-submit" data-choice="once"><?php echo esc_html__("Send this time", "metzler-webshield"); ?></button>
-        <button type="button" class="button metzler-webshield-auto-submit" data-choice="always"><?php echo esc_html__("Always send automatically", "metzler-webshield"); ?></button>
-        <button type="button" class="button button-link metzler-webshield-auto-submit" data-choice="never"><?php echo esc_html__("Do not send", "metzler-webshield"); ?></button>
+    <div id="metzler-webshield-auto-submit-card" class="postbox metzler-webshield-postbox">
+        <h2 class="hndle">
+            <span class="dashicons dashicons-search"></span>
+            <span><?php echo esc_html( sprintf( /* translators: %d: number of files */ _n( '%d file should be checked', '%d files should be checked', $metzler_webshield_pending['count'], 'metzler-webshield' ), $metzler_webshield_pending['count'] ) ); ?></span>
+        </h2>
+        <div class="inside">
+            <p style="margin-top:0;"><?php echo esc_html__("The scanner reported these files of plugins or themes that are not from WordPress.org, or they differ from the original of their plugin version. Do you want to send them to Metzler Webshield for analysis? This helps to fix false alarms and to detect modified plugins. File content, hash, size and the path relative to the WordPress directory are sent, never files from the uploads folder. With \"Always send automatically\", such files found later are sent without asking again. You can change this anytime under Settings > Unknown files.", "metzler-webshield"); ?></p>
+            <details class="metzler-webshield-file-details">
+                <summary><?php echo esc_html__("Show files", "metzler-webshield"); ?></summary>
+                <ul class="metzler-webshield-file-list">
+                    <?php foreach ( $metzler_webshield_pending['files'] as $metzler_webshield_file ) : ?>
+                        <li><?php echo esc_html( $metzler_webshield_file ); ?></li>
+                    <?php endforeach; ?>
+                    <?php if ( $metzler_webshield_pending['count'] > count( $metzler_webshield_pending['files'] ) ) : ?>
+                        <li class="metzler-webshield-file-list-more"><?php echo esc_html( sprintf( /* translators: %d: number of further files */ __( 'and %d more', 'metzler-webshield' ), $metzler_webshield_pending['count'] - count( $metzler_webshield_pending['files'] ) ) ); ?></li>
+                    <?php endif; ?>
+                </ul>
+            </details>
+            <div class="metzler-webshield-card-actions">
+                <button type="button" class="button button-primary metzler-webshield-auto-submit" data-choice="once"><?php echo esc_html__("Send this time", "metzler-webshield"); ?></button>
+                <button type="button" class="button metzler-webshield-auto-submit" data-choice="always"><?php echo esc_html__("Always send automatically", "metzler-webshield"); ?></button>
+                <button type="button" class="button button-link metzler-webshield-auto-submit" data-choice="never"><?php echo esc_html__("Do not send", "metzler-webshield"); ?></button>
+            </div>
+        </div>
     </div>
     <?php endif; ?>
 

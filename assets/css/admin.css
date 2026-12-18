@@ -751,3 +751,42 @@ tr.metzler-webshield-row-resolved button { display: none !important; }
 .metzler-webshield-diff-body table.diff del { background: #f5c6cb; text-decoration: none; }
 .metzler-webshield-diff-body table.diff ins { background: #b8e6c1; text-decoration: none; }
 .metzler-webshield-diff-body table.diff .diff-context { color: #646970; }
+
+/* "Files should be checked" card: plain file list, buttons on one line */
+.metzler-webshield-file-details {
+    margin: 0 0 16px;
+}
+.metzler-webshield-file-details summary {
+    cursor: pointer;
+    color: #2271b1;
+}
+.metzler-webshield-file-list {
+    margin: 8px 0 0;
+    padding: 8px 12px;
+    list-style: none;
+    max-height: 240px;
+    overflow-y: auto;
+    background: #f6f7f7;
+    border: 1px solid #dcdcde;
+    border-radius: 4px;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12px;
+    line-height: 1.7;
+}
+.metzler-webshield-file-list li {
+    margin: 0;
+    word-break: break-all;
+}
+.metzler-webshield-file-list .metzler-webshield-file-list-more {
+    font-family: inherit;
+    color: #646970;
+}
+.metzler-webshield-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.metzler-webshield-card-actions .button-link {
+    margin-left: 4px;
+}

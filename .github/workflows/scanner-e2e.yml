@@ -28,3 +28,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Firewall decisions (bot checks, public REST reads, trusted clients)
         run: php tests/waf/run.php
+
+  waf-wordpress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trusted clients and public REST reads in WordPress (plugin and auto_prepend_file mode)
+        run: bash tests/e2e/run-waf.sh

@@ -33,7 +33,7 @@ if ( ! defined( 'METZLER_WEBSHIELD_STORAGE_DIR' ) || defined( 'METZLER_WEBSHIELD
 
 		// During a plugin update files can be missing for a moment; a failed require can't be caught
 		$dir = dirname( __DIR__ );
-		foreach ( array( '/waf/class-metzler-webshield-waf.php', '/waf/class-metzler-webshield-cloud-rules.php', '/class-metzler-webshield-storage.php', '/class-metzler-webshield-request.php' ) as $file ) {
+		foreach ( array( '/waf/class-metzler-webshield-waf.php', '/waf/class-metzler-webshield-cloud-rules.php', '/waf/class-metzler-webshield-trusted-clients.php', '/class-metzler-webshield-storage.php', '/class-metzler-webshield-request.php' ) as $file ) {
 			if ( ! is_file( $dir . $file ) ) {
 				return;
 			}
@@ -43,6 +43,7 @@ if ( ! defined( 'METZLER_WEBSHIELD_STORAGE_DIR' ) || defined( 'METZLER_WEBSHIELD
 		require_once __DIR__ . '/class-metzler-webshield-waf.php';
 
 		Metzler_Webshield_Request::configure( (array) ( $config['own_ips'] ?? array() ), (array) ( $config['trusted_proxies'] ?? array() ) );
+		Metzler_Webshield_Trusted_Clients::configure( (array) ( $config['trusted_ips'] ?? array() ), (array) ( $config['trusted_agents'] ?? array() ) );
 		( new Metzler_Webshield_WAF( $config ) )->run();
 
 		// Only now the plugin may skip its own WAF run: after an error above it still inspects the request

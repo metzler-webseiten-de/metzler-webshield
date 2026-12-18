@@ -672,6 +672,26 @@ sprintf(esc_html__("Currently in database baseline: %d files", "metzler-webshiel
                             <p class="description"><?php echo esc_html__("Protects your server against aggressive scrapers, automated floods, and bots by limiting excessive request bursts per IP. Verified search engines (Google, Bing), static assets, and logged-in administrators are automatically exempt.", "metzler-webshield"); ?></p>
                         </td>
                     </tr>
+                    <tr>
+                        <th scope="row"><?php echo esc_html__( 'Trusted clients', 'metzler-webshield' ); ?></th>
+                        <td>
+                            <p class="description" style="margin-top:0;"><?php echo esc_html__( 'Public read requests to the REST API (posts, pages, categories, tags, media) are never blocked as bots, so other websites can show your latest posts. The rate limit still applies to them.', 'metzler-webshield' ); ?></p>
+                            <p>
+                                <label for="metzler-webshield-setting-trusted-ips"><strong><?php echo esc_html__( 'IP addresses and ranges', 'metzler-webshield' ); ?></strong></label><br>
+                                <textarea id="metzler-webshield-setting-trusted-ips" class="large-text code" rows="3" placeholder="203.0.113.10&#10;198.51.100.0/24"><?php echo esc_textarea( implode( "\n", Metzler_Webshield_Trusted_Clients::ips() ) ); ?></textarea>
+                            </p>
+                            <p class="description"><?php echo esc_html__( 'Your own servers that fetch content from this site, for example another website or an app. One IP address or range (CIDR) per line. Requests from these addresses skip the bot checks and the rate limit. SQL injection, XSS and other attacks are blocked as before.', 'metzler-webshield' ); ?></p>
+                            <p>
+                                <label for="metzler-webshield-setting-trusted-agents"><strong><?php echo esc_html__( 'User-Agent (optional)', 'metzler-webshield' ); ?></strong></label><br>
+                                <textarea id="metzler-webshield-setting-trusted-agents" class="large-text code" rows="2"><?php echo esc_textarea( implode( "\n", Metzler_Webshield_Trusted_Clients::agents() ) ); ?></textarea>
+                            </p>
+                            <p class="description"><?php
+                                /* translators: %d: minimum number of characters */
+                                echo esc_html( sprintf( __( 'Only if the fetcher has no fixed IP address: one User-Agent or a distinctive part of it per line, at least %d characters, case-sensitive. Anyone can send any User-Agent, so it only skips the bot checks, not the rate limit.', 'metzler-webshield' ), Metzler_Webshield_Trusted_Clients::MIN_AGENT_LENGTH ) );
+                            ?></p>
+                            <p id="trusted-clients-feedback" class="description" style="color:#d63638; display:none;"></p>
+                        </td>
+                    </tr>
                     <?php
                     $metzler_webshield_geo_mode = Metzler_Webshield_Login_Guard::mode();
                     // The mode "always" sends no IP address for a country lookup, not even for this hint

@@ -61,6 +61,8 @@ $metzler_webshield_options = array(
 	'metzler_webshield_fim_scope',
 	'metzler_webshield_fim_components',
 	'metzler_webshield_rules_synced',
+	'metzler_webshield_trusted_ips',
+	'metzler_webshield_trusted_agents',
 	'metzler_webshield_extended_protection',
 	'metzler_webshield_snapshot_version',
 	'metzler_webshield_findings_db_version',

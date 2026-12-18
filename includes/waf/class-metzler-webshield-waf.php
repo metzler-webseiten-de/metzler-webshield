@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) ) 
 require_once dirname( __DIR__ ) . '/class-metzler-webshield-storage.php';
 require_once dirname( __DIR__ ) . '/class-metzler-webshield-request.php';
 require_once __DIR__ . '/class-metzler-webshield-cloud-rules.php';
+require_once __DIR__ . '/class-metzler-webshield-trusted-clients.php';
 
 class Metzler_Webshield_WAF {
 
@@ -74,9 +75,16 @@ class Metzler_Webshield_WAF {
         // or stop crawling (429). Payload inspection below still applies.
         $is_crawler_file = self::is_crawler_file( (string) parse_url( $uri, PHP_URL_PATH ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- also runs before WordPress
 
+        // The bot checks only judge how a client describes itself. They are skipped for public REST reads
+        // (other sites showing the latest posts, apps; the rate limiter keeps scrapers in check there) and
+        // for fetchers the site owner trusts. The attack signatures below still apply to all of them.
+        $skip_bot_checks = Metzler_Webshield_Trusted_Clients::is_public_rest_read()
+            || Metzler_Webshield_Trusted_Clients::is_trusted_ip()
+            || Metzler_Webshield_Trusted_Clients::is_trusted_agent();
+
         // Only skip browser integrity checks for automated background tasks, 
         // but KEEP the actual malware payload inspection active for them!
-        if ( ! $is_cron && ! $is_loopback && ! $is_crawler_file ) {
+        if ( ! $is_cron && ! $is_loopback && ! $is_crawler_file && ! $skip_bot_checks ) {
             $this->browser_integrity_check();
         }
         
@@ -96,9 +104,10 @@ class Metzler_Webshield_WAF {
         }
         
         // Inspect User-Agent (skip for loopback so the site's own curl requests don't trigger Bad_Bots,
-        // and for crawler files, which tools like curl may fetch)
+        // and for crawler files, which tools like curl may fetch). Without bot checks only the bot signatures
+        // are left out: an injection hidden in the User-Agent is still blocked.
         if ( ! $is_loopback && ! $is_crawler_file && isset($_SERVER['HTTP_USER_AGENT']) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-            $this->inspect_string( self::unslash($_SERVER['HTTP_USER_AGENT']), 'user_agent' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+            $this->inspect_string( self::unslash($_SERVER['HTTP_USER_AGENT']), $skip_bot_checks ? 'user_agent_attacks' : 'user_agent' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
         }
     }
     
@@ -222,7 +231,8 @@ class Metzler_Webshield_WAF {
     }
     
     /**
-     * @param string $source param (GET/POST/cookie/JSON value), uri, path or user_agent
+     * @param string $source param (GET/POST/cookie/JSON value), uri, path, user_agent, or user_agent_attacks
+     *                       (the User-Agent of a client exempt from bot checks: every rule but the bot signatures)
      */
     private function inspect_string( $string, string $source = 'param' ): void {
         if ( empty($string) || ! is_string($string) ) return;

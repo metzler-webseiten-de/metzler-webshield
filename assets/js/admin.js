@@ -798,11 +798,20 @@ jQuery(document).ready(function($) {
             geo_mode: geoMode,
             geo_scope: geoScope,
             geo_countries: geoCountries,
-            admin_approval: adminApproval
+            admin_approval: adminApproval,
+            trusted_ips: $('#metzler-webshield-setting-trusted-ips').val() || '',
+            trusted_agents: $('#metzler-webshield-setting-trusted-agents').val() || ''
         }, function(res) {
             btn.prop('disabled', false);
             if(res.success) {
                 $('#settings-save-feedback').show().fadeOut(3000);
+                // Entries that were not taken stay visible instead of vanishing with a reload
+                const rejected = (res.data && res.data.trusted_rejected) || [];
+                if (rejected.length) {
+                    $('#trusted-clients-feedback').text(metzler_webshield_ajax.i18n.trusted_rejected + ' ' + rejected.join(', ')).show();
+                    $('html, body').animate({ scrollTop: $('#trusted-clients-feedback').offset().top - 120 }, 200);
+                    return;
+                }
                 setTimeout(function(){ location.reload(); }, 1000); // Reload to show MU-plugin status
             }
         });

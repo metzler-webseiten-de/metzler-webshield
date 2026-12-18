@@ -41,7 +41,7 @@ class Metzler_Webshield_Firewall_Setup {
             // Built-in rules are left out, so the firewall always uses those of the installed plugin version
             'rules'           => ( empty( $cloud_rules ) && Metzler_Webshield_WAF::local_rules() === $rules ) ? null : $rules,
             'time'            => time(),
-        ) + Metzler_Webshield_Request::snapshot();
+        ) + Metzler_Webshield_Request::snapshot() + Metzler_Webshield_Trusted_Clients::snapshot();
 
         Metzler_Webshield_Storage::ensure_dir();
         Metzler_Webshield_Storage::write_guarded( Metzler_Webshield_Storage::path( self::SNAPSHOT_FILE ), (string) wp_json_encode( $config ) );

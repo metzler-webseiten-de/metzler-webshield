@@ -431,6 +431,7 @@ class Metzler_Webshield_Queue {
             update_option( Metzler_Webshield_Auto_Submit::OPTION, $auto_submit );
         }
         self::save_sign_in_settings();
+        $trusted_rejected = self::save_trusted_clients();
 
         Metzler_Webshield_Firewall_Setup::write_snapshot();
 
@@ -446,7 +447,25 @@ class Metzler_Webshield_Queue {
             Metzler_Webshield_Audit::record( 'webshield_settings', '', array( 'changed' => $changed ) );
         }
 
-        wp_send_json_success();
+        wp_send_json_success( array( 'trusted_rejected' => $trusted_rejected ) );
+    }
+
+    /**
+     * Trusted IPs and User-Agents, part of ajax_save_settings (nonce and capability checked there).
+     * Returns the entries that were not taken (no IP, range too wide, User-Agent too short).
+     */
+    private static function save_trusted_clients(): array {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing
+        if ( ! isset( $_POST['trusted_ips'], $_POST['trusted_agents'] ) ) {
+            return array(); // Settings page of an older version still open
+        }
+        $ips    = Metzler_Webshield_Trusted_Clients::parse_ips( sanitize_textarea_field( wp_unslash( $_POST['trusted_ips'] ) ) );
+        $agents = Metzler_Webshield_Trusted_Clients::parse_agents( sanitize_textarea_field( wp_unslash( $_POST['trusted_agents'] ) ) );
+        // phpcs:enable
+
+        update_option( Metzler_Webshield_Trusted_Clients::IPS_OPTION, $ips['valid'] );
+        update_option( Metzler_Webshield_Trusted_Clients::AGENTS_OPTION, $agents['valid'] );
+        return array_merge( $ips['invalid'], $agents['invalid'] );
     }
 
     /**
@@ -460,6 +479,7 @@ class Metzler_Webshield_Queue {
             Metzler_Webshield_Auto_Submit::OPTION, Metzler_Webshield_Login_Guard::OPTION, Metzler_Webshield_Login_Guard::SCOPE_OPTION,
             Metzler_Webshield_Login_Guard::MODE_OPTION, Metzler_Webshield_Login_Guard::COUNTRIES_OPTION, Metzler_Webshield_Admin_Approval::OPTION,
             Metzler_Webshield_Alerts::LEVEL_OPTION, Metzler_Webshield_Alerts::EMAIL_OPTION,
+            Metzler_Webshield_Trusted_Clients::IPS_OPTION, Metzler_Webshield_Trusted_Clients::AGENTS_OPTION,
         );
         $values = array();
         foreach ( $options as $option ) {

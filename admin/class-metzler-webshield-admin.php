@@ -23,6 +23,10 @@ class Metzler_Webshield_Admin {
         // 3. Admin sidebar menu icon sizing
         add_action( 'admin_head', array( $this, 'enqueue_admin_menu_styles' ) );
 
+        // 4. "Trust this IP" on a blocked request in the dashboard widget
+        add_action( 'admin_post_metzler_webshield_trust_ip', array( $this, 'handle_trust_ip' ) );
+        add_action( 'admin_notices', array( $this, 'render_trust_ip_notice' ) );
+
     }
 
     /**
@@ -124,6 +128,7 @@ class Metzler_Webshield_Admin {
                 'delete_error'       => __('Error deleting user.', 'metzler-webshield'),
                 'delete_user'        => __('Delete user', 'metzler-webshield'),
                 'license_invalid'    => __('The key is invalid or expired. The cloud connection was disabled.', 'metzler-webshield'),
+                'trusted_rejected'   => __( 'Not saved, please check:', 'metzler-webshield' ),
                 'confirm_remove'     => __('Do you really want to disconnect this site from the Threat Intelligence Cloud? Cloud firewall rules will be removed and telemetry sharing turned off.', 'metzler-webshield'),
                 'marked_safe'        => __('Marked as safe.', 'metzler-webshield'),
                 'diff_title'         => __('Differences to the original', 'metzler-webshield'),
@@ -725,6 +730,14 @@ class Metzler_Webshield_Admin {
                                 </span>
                                 <span style="color: #8c8f94; font-size: 11px; white-space: nowrap;">
                                     <?php echo esc_html( $event['time_human'] ); ?>
+                                    <?php if ( self::can_trust_event( $event ) ) : ?>
+                                        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display: inline; margin-left: 6px;" onsubmit="return confirm(<?php echo esc_attr( (string) wp_json_encode( sprintf( /* translators: %s: IP address */ __( 'Trust %s? Requests from this address then skip the bot checks and the rate limit. Attacks are still blocked.', 'metzler-webshield' ), $event['ip'] ) ) ); ?>);">
+                                            <input type="hidden" name="action" value="metzler_webshield_trust_ip">
+                                            <input type="hidden" name="ip" value="<?php echo esc_attr( $event['ip'] ); ?>">
+                                            <?php wp_nonce_field( 'metzler_webshield_trust_ip' ); ?>
+                                            <button type="submit" class="button-link" style="font-size: 11px;"><?php esc_html_e( 'Trust IP', 'metzler-webshield' ); ?></button>
+                                        </form>
+                                    <?php endif; ?>
                                 </span>
                             </li>
                         <?php endforeach; ?>
@@ -743,6 +756,65 @@ class Metzler_Webshield_Admin {
             </div>
         </div>
         <?php
+    }
+
+    /**
+     * Only blocks a trusted client would have avoided: the bot checks and the rate limit. An IP that sent
+     * an attack gets no button, trusting it would change nothing.
+     */
+    private static function can_trust_event( array $event ): bool {
+        if ( ! current_user_can( 'manage_options' ) || ! filter_var( $event['ip'] ?? '', FILTER_VALIDATE_IP ) ) {
+            return false;
+        }
+        $types = array_map( 'trim', explode( ',', (string) ( $event['types'] ?? '' ) ) );
+        if ( ! array_intersect( $types, array( 'Browser_Integrity', 'Bad_Bots', 'Rate_Limit_Exceeded' ) ) ) {
+            return false;
+        }
+        foreach ( Metzler_Webshield_Trusted_Clients::ips() as $range ) {
+            if ( Metzler_Webshield_Request::ip_in_range( $event['ip'], $range ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public function handle_trust_ip(): void {
+        check_admin_referer( 'metzler_webshield_trust_ip' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die( esc_html__( 'You are not allowed to do this.', 'metzler-webshield' ), '', array( 'response' => 403 ) );
+        }
+
+        $ip    = isset( $_POST['ip'] ) ? sanitize_text_field( wp_unslash( $_POST['ip'] ) ) : '';
+        $added = Metzler_Webshield_Trusted_Clients::add_ip( $ip );
+        if ( $added ) {
+            Metzler_Webshield_Firewall_Setup::write_snapshot();
+            Metzler_Webshield_Audit::record( 'webshield_settings', '', array( 'changed' => array( 'trusted_ips: + ' . $ip ) ) );
+        }
+
+        $back = wp_get_referer() ? wp_get_referer() : admin_url();
+        wp_safe_redirect( add_query_arg( 'metzler_webshield_trusted', $added ? '1' : '0', remove_query_arg( 'metzler_webshield_trusted', $back ) ) );
+        exit;
+    }
+
+    public function render_trust_ip_notice(): void {
+        if ( ! isset( $_GET['metzler_webshield_trusted'] ) || ! current_user_can( 'manage_options' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only
+            return;
+        }
+        $settings_url = admin_url( 'admin.php?page=metzler-webshield&tab=settings' );
+        if ( '1' === $_GET['metzler_webshield_trusted'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $class   = 'notice-success';
+            $message = __( 'The IP address is now trusted. You can remove it again under Settings, Trusted clients.', 'metzler-webshield' );
+        } else {
+            $class   = 'notice-warning';
+            $message = __( 'The IP address was not added: it is already trusted, or the list is full.', 'metzler-webshield' );
+        }
+        printf(
+            '<div class="notice %1$s is-dismissible"><p>%2$s <a href="%3$s">%4$s</a></p></div>',
+            esc_attr( $class ),
+            esc_html( $message ),
+            esc_url( $settings_url ),
+            esc_html__( 'Open settings', 'metzler-webshield' )
+        );
     }
 
     /**

@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Loaded standalone by the legacy mu-plugin bootstrapper (beta versions), so pull in storage ourselves.
 require_once dirname( __DIR__ ) . '/class-metzler-webshield-storage.php';
 require_once dirname( __DIR__ ) . '/class-metzler-webshield-request.php';
+require_once __DIR__ . '/class-metzler-webshield-trusted-clients.php';
 
 class Metzler_Webshield_Rate_Limiter {
 
@@ -66,6 +67,12 @@ class Metzler_Webshield_Rate_Limiter {
 
         // 5. Skip loopback / server requests
         if ( Metzler_Webshield_Request::is_own_server_request() ) {
+            return;
+        }
+
+        // Fetchers the site owner trusts by IP (another own website, monitoring). A trusted User-Agent alone
+        // doesn't count here: anyone can send it, and the rate limit is what stops a flood.
+        if ( Metzler_Webshield_Trusted_Clients::is_trusted_ip() ) {
             return;
         }
 

@@ -3,7 +3,7 @@ Contributors: metzler-webseiten, metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.5.0
+Stable tag: 2.5.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -17,7 +17,7 @@ Metzler Webshield is an enterprise-grade security solution for WordPress. It uti
 ### Core Features
 
 *   **Real-time Web Application Firewall (WAF):** Blocks SQL Injections, Cross-Site Scripting (XSS), path traversal and malicious bots before they reach WordPress.
-*   **Rate Limiting:** Throttles aggressive scrapers and floods; verified search engines and logged-in users are exempt.
+*   **Rate Limiting:** Throttles aggressive scrapers and floods; verified search engines, logged-in users and trusted clients are exempt.
 *   **File Integrity Monitoring (FIM):** Watches every PHP file in the WordPress directory that is not compared with official checksums (main directory, themes, premium plugins, mu-plugins, drop-ins, uploads; also .phtml, .phar and similar) and alerts you to unauthorized changes or hacker uploads. Updates through WordPress refresh the baseline automatically. Every must-use plugin is reported until you mark it as safe.
 *   **Database Check:** Finds obfuscated JavaScript, PHP payloads and hidden spam links injected into options, posts and pages.
 *   **Community Signatures:** Several hundred web shell and backdoor rules from open YARA rule sets, converted for PHP and tested against clean WordPress plugins.
@@ -91,6 +91,11 @@ Only checksum requests to WordPress.org during scans and an anonymous request fo
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.5.1 =
+* Fixed: The firewall's bot protection blocked other websites that show your latest posts through the REST API, because such requests often come from a server without a User-Agent. Public read requests to the REST API (posts, pages, media, categories, tags, users, comments, search) now skip the bot checks. Attack signatures still apply to them, and the rate limit keeps scrapers in check.
+* Added: Trusted clients in the settings. Your own servers that fetch content from the site, by IP address or range: they skip the bot checks and the rate limit. Optionally by User-Agent, which only skips the bot checks. SQL injection, XSS and other attacks are blocked as before.
+* Added: "Trust IP" for blocks of the bot protection and the rate limiter in the "Blocked Bots" dashboard widget.
 
 = 2.5.0 =
 * Added: Community malware signatures. 538 web shell and backdoor rules from the open YARA rule sets signature-base (Florian Roth and contributors, Detection Rule License 1.1) and php-malware-finder (Julien Voisin and contributors, LGPL v3), converted for PHP and evaluated by the plugin itself, so no YARA library is needed on the server. Rules that raised false alarms on popular plugins are left out. Every finding names the rule, its author and the rule set. The signatures are stored encoded so that virus scanners on the server do not take the plugin itself for malware.

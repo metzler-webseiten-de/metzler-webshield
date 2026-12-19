@@ -102,7 +102,6 @@ class Metzler_Webshield_Rate_Limiter {
                     }
                 } else {
                     echo '<meta http-equiv="refresh" content="0;url=' . esc_attr( $redirect_url ) . '">';
-                    echo '<script>window.location.href = ' . json_encode( $redirect_url ) . ';</script>';
                 }
                 exit;
             }
@@ -323,6 +322,7 @@ class Metzler_Webshield_Rate_Limiter {
 
         if ( defined( 'METZLER_WEBSHIELD_PLUGIN_DIR' ) ) {
             require_once METZLER_WEBSHIELD_PLUGIN_DIR . 'includes/log/class-metzler-webshield-logger.php';
+            Metzler_Webshield_Request::load_translations_early();
             Metzler_Webshield_Logger::log(
                 sprintf(
                     /* translators: 1: IP address, 2: Burst count, 3: Sustained count */
@@ -338,149 +338,44 @@ class Metzler_Webshield_Rate_Limiter {
     }
 
     /**
-     * Renders a native WordPress-styled HTTP 429 response page with auto-reload and 1-click verification.
+     * HTTP 429 page in WordPress' own error page layout, with a countdown that reloads it and a 1-click verification.
      */
     private static function render_challenge_page( string $ip, int $cooldown_seconds ): void {
-        status_header( 429 );
-        nocache_headers();
-        header( 'Retry-After: ' . max( 5, $cooldown_seconds ) );
-        header( 'Content-Type: text/html; charset=UTF-8' );
+        if ( ! headers_sent() ) {
+            header( 'Retry-After: ' . max( 5, $cooldown_seconds ) );
+        }
 
         $token        = self::generate_clearance_token( $ip );
         $seconds_left = max( 1, $cooldown_seconds );
-        ?>
-<!DOCTYPE html>
-<html lang="<?php echo esc_attr( get_locale() ); ?>">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="robots" content="noindex, nofollow">
-    <title><?php echo esc_html__( 'Too Many Requests', 'metzler-webshield' ); ?> &lsaquo; <?php echo esc_html( function_exists( 'get_bloginfo' ) ? get_bloginfo( 'name' ) : get_option( 'blogname', 'WordPress' ) ); ?></title>
-    <style>
-        html {
-            background: #f0f0f1;
-        }
-        body {
-            background: #fff;
-            border: 1px solid #c3c4c7;
-            color: #3c434a;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
-            margin: 50px auto;
-            padding: 2em 2.5em;
-            max-width: 650px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-            border-radius: 4px;
-        }
-        h1 {
-            border-bottom: 1px solid #dadada;
-            clear: both;
-            color: #1d2327;
-            font-size: 22px;
-            margin: 0 0 16px 0;
-            padding: 0 0 12px 0;
-            font-weight: 600;
-        }
-        p {
-            font-size: 14px;
-            line-height: 1.6;
-            margin: 16px 0;
-        }
-        .mws-timer-box {
-            background: #f6f7f7;
-            border-left: 4px solid #2271b1;
-            padding: 12px 16px;
-            margin: 20px 0;
-            font-size: 14px;
-        }
-        .mws-countdown {
-            font-weight: bold;
-            color: #2271b1;
-            font-family: monospace;
-            font-size: 16px;
-        }
-        .mws-actions {
-            margin-top: 24px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-        .button {
-            background: #2271b1;
-            border-color: #2271b1;
-            color: #fff;
-            text-decoration: none;
-            text-shadow: none;
-            display: inline-block;
-            font-size: 13px;
-            line-height: 2.15384615;
-            min-height: 32px;
-            margin: 0;
-            padding: 0 14px;
-            cursor: pointer;
-            border-width: 1px;
-            border-style: solid;
-            -webkit-appearance: none;
-            border-radius: 3px;
-            white-space: nowrap;
-            box-sizing: border-box;
-            font-weight: 500;
-        }
-        .button:hover, .button:focus {
-            background: #135e96;
-            border-color: #135e96;
-            color: #fff;
-        }
-        .mws-footer {
-            margin-top: 28px;
-            padding-top: 14px;
-            border-top: 1px solid #f0f0f1;
-            font-size: 11px;
-            color: #8c8f94;
-        }
-    </style>
-</head>
-<body id="error-page">
-    <h1><?php echo esc_html__( 'Too Many Requests', 'metzler-webshield' ); ?></h1>
-    <p>
-        <?php echo esc_html__( 'You are accessing this website too quickly. To protect the site from automated overload and abuse, your access has been temporarily limited.', 'metzler-webshield' ); ?>
-    </p>
+        Metzler_Webshield_Request::load_translations_early();
 
-    <div class="mws-timer-box">
-        <?php echo esc_html__( 'Automatic reload in', 'metzler-webshield' ); ?>:
-        <span class="mws-countdown" id="mws-timer"><?php echo esc_html( (string) $seconds_left ); ?></span> <?php echo esc_html__( 'seconds', 'metzler-webshield' ); ?>...
-    </div>
+        $countdown_js = <<<'JS'
+(function() {
+    var seconds = %SECONDS%;
+    var timerDisplay = document.getElementById('mws-timer');
+    var interval = setInterval(function() {
+        seconds--;
+        if (timerDisplay) {
+            timerDisplay.textContent = seconds;
+        }
+        if (seconds <= 0) {
+            clearInterval(interval);
+            window.location.reload();
+        }
+    }, 1000);
+})();
+JS;
 
-    <form method="POST" action="" class="mws-actions">
-        <input type="hidden" name="mws_clearance_token" value="<?php echo esc_attr( $token ); ?>">
-        <button type="submit" class="button button-primary">
-            <?php echo esc_html__( 'I am a human (Continue)', 'metzler-webshield' ); ?>
-        </button>
-    </form>
+        $message  = '<h1>' . esc_html__( 'Too Many Requests', 'metzler-webshield' ) . '</h1>';
+        $message .= '<p>' . esc_html__( 'You are accessing this website too quickly. To protect the site from automated overload and abuse, your access has been temporarily limited.', 'metzler-webshield' ) . '</p>';
+        $message .= '<p>' . esc_html__( 'Automatic reload in', 'metzler-webshield' ) . ': <strong id="mws-timer">' . (int) $seconds_left . '</strong> ' . esc_html__( 'seconds', 'metzler-webshield' ) . '...</p>';
+        $message .= '<form method="POST" action=""><input type="hidden" name="mws_clearance_token" value="' . esc_attr( $token ) . '">';
+        $message .= '<p><button type="submit" class="button button-large">' . esc_html__( 'I am a human (Continue)', 'metzler-webshield' ) . '</button></p></form>';
+        $message .= '<p><small>' . esc_html__( 'Protected by Metzler Webshield Security', 'metzler-webshield' ) . '</small></p>';
+        $message .= wp_get_inline_script_tag( str_replace( '%SECONDS%', (string) (int) $seconds_left, $countdown_js ) );
 
-    <div class="mws-footer">
-        <?php echo esc_html__( 'Protected by Metzler Webshield Security', 'metzler-webshield' ); ?>
-    </div>
-
-    <script>
-        (function() {
-            var seconds = <?php echo (int) $seconds_left; ?>;
-            var timerDisplay = document.getElementById('mws-timer');
-            var interval = setInterval(function() {
-                seconds--;
-                if (timerDisplay) {
-                    timerDisplay.textContent = seconds;
-                }
-                if (seconds <= 0) {
-                    clearInterval(interval);
-                    window.location.reload();
-                }
-            }, 1000);
-        })();
-    </script>
-</body>
-</html>
-        <?php
-        exit;
+        // Every part of $message is escaped above; wp_kses() would strip the form and the countdown
+        wp_die( $message, esc_html__( 'Too Many Requests', 'metzler-webshield' ), array( 'response' => 429 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     }
 
     /**

@@ -1,5 +1,5 @@
 <?php
-if ( ! defined( 'ABSPATH' ) && ! defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) ) exit;
+defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) || defined( 'ABSPATH' ) || exit;
 
 require_once dirname( __DIR__ ) . '/class-metzler-webshield-request.php';
 

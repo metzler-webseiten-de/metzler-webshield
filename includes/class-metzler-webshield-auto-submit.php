@@ -143,12 +143,14 @@ class Metzler_Webshield_Auto_Submit {
                     if ( isset( $known[ $path_hash ] ) && $known[ $path_hash ] === $signature ) continue;
 
                     // New or changed: compare it again
+                    // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a constant; %i needs WordPress 6.2
                     // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
                     $wpdb->query( $wpdb->prepare(
                         "INSERT INTO $table_name (path_hash, rel_path, sha256, size, mtime, state, checked_at) VALUES (%s, %s, %s, %d, %d, 'new', %s)
                          ON DUPLICATE KEY UPDATE sha256 = VALUES(sha256), size = VALUES(size), mtime = VALUES(mtime), state = 'new', checked_at = VALUES(checked_at)",
                         $path_hash, $rel_path, (string) hash_file( 'sha256', $full ), $file->getSize(), $file->getMTime(), $now
                     ) );
+                    // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
                 }
             } catch ( Exception $e ) {
                 continue;
@@ -173,12 +175,14 @@ class Metzler_Webshield_Auto_Submit {
         if ( get_transient( self::BACKOFF_TRANSIENT ) ) return;
         global $wpdb;
         $table_name = self::table(); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
+        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a constant; %i needs WordPress 6.2
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $rows = $wpdb->get_results( $wpdb->prepare(
             "SELECT id, path_hash, rel_path, sha256, size, state FROM $table_name WHERE state != 'new' AND checked_at < %s ORDER BY checked_at ASC LIMIT %d",
             gmdate( 'Y-m-d H:i:s', time() - self::RECHECK_AFTER ),
             self::LOOKUP_BATCH
         ) );
+        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
         // Files of removed or updated plugins are forgotten
         $gone = array();

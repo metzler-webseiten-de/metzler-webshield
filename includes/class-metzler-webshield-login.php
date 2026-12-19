@@ -127,7 +127,7 @@ class Metzler_Webshield_Login {
             });
         });
         ";
-        wp_register_script('metzler-webshield-login-js', false);
+        wp_register_script('metzler-webshield-login-js', false, array(), METZLER_WEBSHIELD_VERSION, true);
         wp_add_inline_script('metzler-webshield-login-js', $js);
         wp_enqueue_script('metzler-webshield-login-js');
     }

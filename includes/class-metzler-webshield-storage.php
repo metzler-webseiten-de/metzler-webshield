@@ -1,5 +1,5 @@
 <?php
-if ( ! defined( 'ABSPATH' ) && ! defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) ) exit;
+defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) || defined( 'ABSPATH' ) || exit;
 
 /**
  * Private on-disk storage for security data (telemetry buffer, WAF key, rate-limit buckets).
@@ -23,13 +23,12 @@ class Metzler_Webshield_Storage {
         if ( defined( 'METZLER_WEBSHIELD_STORAGE_DIR' ) ) {
             return METZLER_WEBSHIELD_STORAGE_DIR;
         }
-        if ( defined( 'WP_CONTENT_DIR' ) ) {
-            return WP_CONTENT_DIR . '/uploads/metzler-webshield';
+        // The plugin's own WAF and rate limiter run when the plugin is loaded, wp_get_upload_dir() exists by then
+        $uploads = function_exists( 'wp_get_upload_dir' ) ? wp_get_upload_dir() : array();
+        if ( ! empty( $uploads['basedir'] ) ) {
+            return $uploads['basedir'] . '/metzler-webshield';
         }
-        if ( function_exists( 'wp_upload_dir' ) ) {
-            $up = wp_upload_dir();
-            return ( $up['basedir'] ?? '' ) . '/metzler-webshield';
-        }
+        // Only outside WordPress (e.g. a unit test without the bootstrap), never in a WordPress request
         return sys_get_temp_dir() . '/metzler-webshield';
     }
 

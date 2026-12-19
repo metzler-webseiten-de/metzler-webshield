@@ -35,12 +35,14 @@ class Metzler_Webshield_Scanner_Database {
 
         if ( 'options' === $step ) {
             $max = (int) $wpdb->get_var( "SELECT MAX(option_id) FROM {$wpdb->options}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+            // prefilter_sql() only adds "option_value LIKE %s" placeholders, prefilter_args() their values
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
             $rows = $wpdb->get_results( $wpdb->prepare(
                 "SELECT option_id, option_name, option_value FROM {$wpdb->options}
                  WHERE option_id > %d AND option_id <= %d AND option_name NOT LIKE %s AND (" . self::prefilter_sql( 'option_value' ) . ')',
                 array_merge( array( $after, $after + self::BATCH_ROWS, $wpdb->esc_like( 'metzler_webshield_' ) . '%' ), self::prefilter_args() )
             ) ) ?: array();
+            // phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
             foreach ( $rows as $row ) {
                 if ( $reports >= self::MAX_REPORTS ) break;
@@ -79,12 +81,14 @@ class Metzler_Webshield_Scanner_Database {
         if ( 'posts' === $step ) {
             $max = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
             // Revisions are never shown, the post they belong to is checked itself
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+            // prefilter_sql() only adds "post_content LIKE %s" placeholders, prefilter_args() their values
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
             $rows = $wpdb->get_results( $wpdb->prepare(
                 "SELECT ID, post_title, post_type, post_content FROM {$wpdb->posts}
                  WHERE ID > %d AND ID <= %d AND post_type NOT IN ('revision', 'customize_changeset') AND (" . self::prefilter_sql( 'post_content' ) . ')',
                 array_merge( array( $after, $after + self::BATCH_ROWS ), self::prefilter_args() )
             ) ) ?: array();
+            // phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
             foreach ( $rows as $row ) {
                 if ( $reports >= self::MAX_REPORTS ) break;

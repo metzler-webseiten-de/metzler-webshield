@@ -1,8 +1,6 @@
 <?php
 
-if ( ! defined( 'ABSPATH' ) && ! defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) ) {
-    die;
-}
+defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) || defined( 'ABSPATH' ) || exit;
 
 // Loaded standalone by the legacy mu-plugin bootstrapper (beta versions), so pull in storage ourselves.
 require_once dirname( __DIR__ ) . '/class-metzler-webshield-storage.php';
@@ -88,6 +86,9 @@ class Metzler_Webshield_WAF {
             $this->browser_integrity_check();
         }
         
+        // The firewall has to see the request exactly as the attacker sent it: sanitizing first would remove the
+        // very patterns it detects. Inspected values are only matched, never output or saved; a blocked request is
+        // recorded by block_request(), which encodes or cleans every field.
         $this->inspect_payload(self::unslash($_GET), 'GET'); // phpcs:ignore WordPress.Security.NonceVerification
         $this->inspect_payload(self::unslash($_POST), 'POST'); // phpcs:ignore WordPress.Security.NonceVerification
         $this->inspect_payload(self::unslash($_COOKIE), 'COOKIE');
@@ -288,13 +289,18 @@ class Metzler_Webshield_WAF {
         $ip = Metzler_Webshield_Request::client_ip();
         
         // Blocks go to the buffer file instead of the database, so a flood can't overload MySQL
-        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-        $request_uri = $_SERVER['REQUEST_URI'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-        $request_method = $_SERVER['REQUEST_METHOD'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+        // Kept exactly as sent (the attack evidence), stored only base64-encoded and never output
+        $user_agent = substr( (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ), 0, 1000 ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+        $request_uri = substr( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), 0, 2000 ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+        // Also runs before WordPress, so no sanitize_*() functions: plain PHP filters to the allowed characters
+        $request_method = substr( (string) preg_replace( '/[^A-Z]/', '', strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ), 0, 16 ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
         if ( empty($request_method) ) {
             $request_method = (php_sapi_name() === 'cli') ? 'CLI' : 'UNKNOWN';
         }
-        $domain = $_SERVER['HTTP_HOST'] ?? ( $_SERVER['SERVER_NAME'] ?? 'unknown' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+        $domain = substr( (string) preg_replace( '/[^A-Za-z0-9.\-:\[\]]/', '', (string) ( $_SERVER['HTTP_HOST'] ?? ( $_SERVER['SERVER_NAME'] ?? '' ) ) ), 0, 255 ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+        if ( '' === $domain ) {
+            $domain = 'unknown';
+        }
 
         $headers = array();
         if ( function_exists('getallheaders') ) {
@@ -307,12 +313,17 @@ class Metzler_Webshield_WAF {
             }
         }
 
-        // Never pass on credentials or sessions (a false positive may hit a legitimate visitor)
-        foreach ( array_keys( $headers ) as $header_name ) {
-            if ( in_array( strtolower( $header_name ), array( 'cookie', 'authorization', 'proxy-authorization', 'x-wp-nonce' ), true ) ) {
-                unset( $headers[ $header_name ] );
+        // Never pass on credentials or sessions (a false positive may hit a legitimate visitor); keep the
+        // other headers as plain single-line text of limited length
+        $clean_headers = array();
+        foreach ( $headers as $header_name => $header_value ) {
+            $header_name = substr( (string) preg_replace( '/[^A-Za-z0-9\-]/', '', (string) $header_name ), 0, 100 );
+            if ( '' === $header_name || in_array( strtolower( $header_name ), array( 'cookie', 'authorization', 'proxy-authorization', 'x-wp-nonce' ), true ) ) {
+                continue;
             }
+            $clean_headers[ $header_name ] = substr( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', is_scalar( $header_value ) ? (string) $header_value : '' ), 0, 1000 );
         }
+        $headers = $clean_headers;
 
         $telemetry_data = array(
             'time'           => gmdate('c'),
@@ -332,6 +343,7 @@ class Metzler_Webshield_WAF {
         $event_id = md5( $ip . time() );
 
         if ( function_exists( 'wp_die' ) ) {
+            Metzler_Webshield_Request::load_translations_early();
             $title = __('Access Blocked', 'metzler-webshield');
             $message = '<h1>' . esc_html__('Access Blocked', 'metzler-webshield') . '</h1>';
             $message .= '<p>' . esc_html__('Your request was classified as potentially dangerous by our Web Application Firewall and blocked for security reasons.', 'metzler-webshield') . '</p>';

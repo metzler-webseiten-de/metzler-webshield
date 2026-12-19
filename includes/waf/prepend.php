@@ -11,7 +11,10 @@
  * and the plugin's own WAF run takes over once WordPress has loaded.
  */
 
-// Direct requests and CLI: the bootstrap defines the storage path, nothing else does
+// Direct requests: only the bootstrap in the site root defines the storage path
+defined( 'METZLER_WEBSHIELD_STORAGE_DIR' ) || defined( 'ABSPATH' ) || exit;
+
+// Loaded twice, and CLI
 if ( ! defined( 'METZLER_WEBSHIELD_STORAGE_DIR' ) || defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) || PHP_SAPI === 'cli' ) {
 	return;
 }

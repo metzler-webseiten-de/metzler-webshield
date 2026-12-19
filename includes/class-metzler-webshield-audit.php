@@ -224,6 +224,7 @@ class Metzler_Webshield_Audit {
                 if ( count( $users ) < 10 && ! in_array( $username, $users, true ) ) {
                     $users[] = $username;
                 }
+                // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a constant; %i needs WordPress 6.2
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
                 $wpdb->query( $wpdb->prepare(
                     "UPDATE $table_name SET count = count + 1, time = %s, details = %s WHERE id = %d",
@@ -231,6 +232,7 @@ class Metzler_Webshield_Audit {
                     (string) wp_json_encode( array( 'users' => $users ) ),
                     $row_id
                 ) );
+                // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
                 set_transient( $key, $row_id, self::FAILED_LOGIN_WINDOW );
                 return;
             }
@@ -439,7 +441,8 @@ class Metzler_Webshield_Audit {
         }
         $params[] = max( 1, min( 200, $limit ) );
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        // $where only holds the fixed conditions above with placeholders, their values are in $params
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table_name WHERE " . implode( ' AND ', $where ) . ' ORDER BY id DESC LIMIT %d', $params ) ) ?: array();
     }
 

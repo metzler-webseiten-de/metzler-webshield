@@ -187,6 +187,7 @@ class Metzler_Webshield_Findings {
         $now = current_time( 'mysql', true );
         $shareable = Metzler_Webshield::telemetry_allowed() ? 1 : 0;
 
+        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a constant; %i needs WordPress 6.2
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $wpdb->query( $wpdb->prepare(
             "INSERT INTO $table_name (path_hash, rel_path, sha256, size, mtime, source, detection, component_type, component_slug, component_version, shareable, found_at, last_seen)
@@ -206,6 +207,7 @@ class Metzler_Webshield_Findings {
             $now,
             $now
         ) );
+        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
     }
 
     /**
@@ -241,6 +243,7 @@ class Metzler_Webshield_Findings {
 
         // File integrity alerts only say that a file changed, they say nothing about the scanner rules and stay
         // on the site; locally they still mark which file contents may go to the lab
+        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a constant; %i needs WordPress 6.2
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $rows = $wpdb->get_results( $wpdb->prepare(
             "SELECT * FROM $table_name
@@ -248,6 +251,7 @@ class Metzler_Webshield_Findings {
              ORDER BY id ASC LIMIT %d",
             self::BATCH_SIZE
         ) );
+        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         if ( empty( $rows ) ) return;
 
         $env = array(

@@ -73,7 +73,8 @@ class Metzler_Webshield_Logger {
         $table_name = $wpdb->prefix . 'metzler_webshield_logs'; // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
         $placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
         $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter
-            $wpdb->prepare( // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter
+            // One %s placeholder per type in $placeholders, so the replacements match
+            $wpdb->prepare( // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
                 "UPDATE $table_name SET severity = 'resolved' WHERE id <= %d AND severity IN ('warning', 'error') AND type IN ($placeholders) AND message NOT LIKE %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
                 array_merge( array( $up_to_id ), array_values( $types ), array( '%' . $wpdb->esc_like( 'data-path="install:' ) . '%' ) )
             )
@@ -98,8 +99,9 @@ class Metzler_Webshield_Logger {
                 "SELECT * FROM $table_name 
                  WHERE severity IN ('warning', 'error') 
                    AND type NOT IN ('waf', 'system')
-                   AND message NOT LIKE '%%data-approval=%%'
+                   AND message NOT LIKE %s
                  ORDER BY id DESC LIMIT %d",
+                '%' . $wpdb->esc_like( 'data-approval=' ) . '%',
                 $limit
             )
         ) ?: array();

@@ -1,5 +1,5 @@
 <?php
-if ( ! defined( 'ABSPATH' ) && ! defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) ) exit;
+defined( 'METZLER_WEBSHIELD_WAF_PREPENDED' ) || defined( 'ABSPATH' ) || exit;
 
 /**
  * Who is really sending the request.
@@ -252,5 +252,23 @@ class Metzler_Webshield_Request {
         // Only IP headers are read here; valid IPs contain nothing WordPress would slash, and wp_unslash()
         // doesn't exist yet when the firewall runs before WordPress
         return isset( $_SERVER[ $key ] ) ? trim( (string) $_SERVER[ $key ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+    }
+
+    /**
+     * Loads the plugin's translations for a page that ends the request before WordPress reaches init (blocked
+     * request, rate limit). Loading them on first use that early raises a "called too early" notice, which
+     * with WP_DEBUG is printed before the page and turns its 403/429 status into a 200.
+     */
+    public static function load_translations_early(): void {
+        if ( ! function_exists( 'load_textdomain' ) || did_action( 'after_setup_theme' ) || is_textdomain_loaded( 'metzler-webshield' ) ) {
+            return;
+        }
+        $locale = determine_locale();
+        if ( 'en_US' === $locale || ! load_textdomain( 'metzler-webshield', WP_LANG_DIR . '/plugins/metzler-webshield-' . $locale . '.mo', $locale ) ) {
+            // English or no language pack: no path, so WordPress does not try to load on first use
+            add_filter( 'lang_dir_for_domain', static function ( $path, $domain ) {
+                return 'metzler-webshield' === $domain ? false : $path;
+            }, 10, 2 );
+        }
     }
 }

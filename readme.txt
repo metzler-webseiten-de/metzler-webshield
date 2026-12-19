@@ -1,9 +1,9 @@
 === Metzler Webshield ===
-Contributors: metzler-webseiten, metzlerwp
+Contributors: metzlerwp
 Tags: security, firewall, waf, malware scanner, antivirus
 Requires at least: 6.0
-Tested up to: 7.1
-Stable tag: 2.5.1
+Tested up to: 7.2
+Stable tag: 2.5.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -45,12 +45,11 @@ This plugin connects to the following services:
 When a Smart Scan runs (manually or by the daily scheduled scan) with the core or plugin signature check enabled, the plugin requests the official checksums for your WordPress version and locale and for the slug and version of each installed plugin. No personal data is sent. [WordPress.org Privacy Policy](https://wordpress.org/about/privacy/)
 
 **Metzler Webshield Threat Intelligence API** (`api.metzler-webshield.de`)
-When you open the Metzler Webshield dashboard page, anonymous global attack statistics are loaded (`/stats/attacks-24h`, cached for 5 minutes) to display the "Global Intelligence" chart. No site, user or visitor data is included in this request.
-
-Everything else is optional. Nothing else is sent unless you use the "Threat Cloud" tab:
+Nothing is sent to this service unless you use the "Threat Cloud" tab:
 
 *   When you request a free key, your email address and your site's domain are sent (`/license/request`).
 *   When you connect with a key, and once per hour while connected, the key and your site's domain are sent to verify the connection (`/license/verify`).
+*   While connected, the "Global Intelligence" chart on the plugin's dashboard page loads anonymous global attack statistics (`/stats/attacks-24h`, cached for 5 minutes). The request carries no key, domain, user or visitor data and a neutral user agent instead of WordPress' default one, which contains your site's address.
 <!-- @selfhosted-start (removed from the WordPress.org build by bin/build.sh) -->
 *   Only in the download from metzler-webshield.de: if you downloaded the plugin through a partner's link, the ZIP contains that partner's code (`partner.txt`). It is sent along with the key request and the connection (`/license/request`, `/license/verify`) until the site is connected once, so the partner can be credited for a new customer. The partner only sees totals, never your email address or domain. The code is deleted from the license after 24 months. No cookies are used.
 <!-- @selfhosted-end -->
@@ -85,12 +84,21 @@ Metzler Webshield is designed for performance. The WAF runs early during the Wor
 No. All protection features work without an account. A free key is only needed for the community cloud firewall rules and for sharing attack telemetry.
 
 = Does the plugin send data to external servers? =
-Only checksum requests to WordPress.org during scans and an anonymous request for the global statistics chart on the plugin's dashboard page. Anything else requires your explicit action, see "External services".
+Without a connection, only checksum requests to WordPress.org during scans. Everything else requires your explicit action (connecting the site in the "Threat Cloud" tab, opt-ins), see "External services".
 
 = Does it conflict with caching plugins? =
 No. Since Metzler Webshield runs early, it typically blocks bad requests before they hit your cache.
 
 == Changelog ==
+
+= 2.5.2 =
+* Changed: The "Global Intelligence" chart on the dashboard page is only loaded while the site is connected to the Threat Intelligence Cloud. Without a connection the plugin sends nothing to the Metzler Webshield API. The request no longer carries WordPress' default user agent, which contains the site's address.
+* Fixed: With WP_DEBUG enabled, the pages for rate-limited and blocked visitors printed a notice about translations being loaded too early and were sent with status 200 instead of 429 or 403.
+* Changed: The page for rate-limited visitors uses WordPress' own error page layout.
+* Changed: The plugin's data folder (firewall rules, rate limit counters, telemetry buffer) is located through WordPress' uploads directory, so moved uploads folders are respected. On such sites without the extended firewall protection, the rate limit counters and unsent telemetry start over once after the update.
+* Changed: Blocked requests are recorded with the request method, host and headers reduced to plain text of limited length; user agent and address are limited in length.
+* Changed: Scripts and styles of the dashboard page and the admin notices are loaded through WordPress' script and style functions.
+* Changed: Tested up to WordPress 7.2.
 
 = 2.5.1 =
 * Fixed: The firewall's bot protection blocked other websites that show your latest posts through the REST API, because such requests often come from a server without a User-Agent. Public read requests to the REST API (posts, pages, media, categories, tags, users, comments, search) now skip the bot checks. Attack signatures still apply to them, and the rate limit keeps scrapers in check.

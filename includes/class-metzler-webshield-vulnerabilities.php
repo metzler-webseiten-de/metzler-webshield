@@ -511,15 +511,16 @@ class Metzler_Webshield_Vulnerabilities {
                 <a href="<?php echo esc_url( admin_url( 'site-health.php' ) ); ?>"><?php esc_html_e( 'Show details', 'metzler-webshield' ); ?></a>
             </p>
         </div>
-        <script>
-            jQuery(document).on('click', '.mws-vuln-notice .notice-dismiss', function() {
-                jQuery.post(ajaxurl, {
-                    action: 'metzler_webshield_dismiss_vuln_notice',
-                    nonce: jQuery('.mws-vuln-notice').data('mws-nonce')
-                });
-            });
-        </script>
         <?php
+        // Printed in the footer: admin notices are rendered after the header scripts
+        wp_register_script( 'metzler-webshield-vuln-notice', false, array( 'jquery' ), METZLER_WEBSHIELD_VERSION, true );
+        wp_enqueue_script( 'metzler-webshield-vuln-notice' );
+        wp_add_inline_script( 'metzler-webshield-vuln-notice', "jQuery(document).on('click', '.mws-vuln-notice .notice-dismiss', function() {
+    jQuery.post(ajaxurl, {
+        action: 'metzler_webshield_dismiss_vuln_notice',
+        nonce: jQuery('.mws-vuln-notice').data('mws-nonce')
+    });
+});" );
     }
 
     public static function ajax_dismiss_notice(): void {

@@ -81,50 +81,53 @@ if ( ! defined( 'ABSPATH' ) ) exit;
         <?php endforeach; ?>
     </nav>
 
-    <script>
-    (function() {
-        var hash = window.location.hash;
-        if (hash) {
-            var clean = hash.replace(/^#/, '').toLowerCase().trim();
-            var map = {
-                'overview': 'tab-dashboard', 'dashboard': 'tab-dashboard',
-                'tab-overview': 'tab-dashboard', 'tab-dashboard': 'tab-dashboard',
-                'log': 'tab-logs', 'logs': 'tab-logs',
-                'tab-log': 'tab-logs', 'tab-logs': 'tab-logs',
-                'quarantine': 'tab-quarantine', 'tab-quarantine': 'tab-quarantine',
-                'settings': 'tab-settings', 'setting': 'tab-settings',
-                'tab-settings': 'tab-settings', 'tab-setting': 'tab-settings',
-                'license': 'tab-license', 'licence': 'tab-license',
-                'tab-license': 'tab-license', 'tab-licence': 'tab-license'
-            };
-            var target = map[clean] || (clean.indexOf('tab-') === 0 ? clean : 'tab-' + clean);
-            var valid = <?php echo wp_json_encode($valid_tabs); ?>;
-            if (valid.indexOf(target) !== -1) {
-                var applyInitialTab = function() {
-                    var contents = document.querySelectorAll('.metzler-webshield-tab-content');
-                    for (var i = 0; i < contents.length; i++) {
-                        contents[i].style.display = 'none';
-                    }
-                    var targetEl = document.getElementById(target);
-                    if (targetEl) targetEl.style.display = 'block';
-
-                    var links = document.querySelectorAll('.metzler-webshield-tab-link');
-                    for (var j = 0; j < links.length; j++) {
-                        links[j].classList.remove('nav-tab-active');
-                        if (links[j].getAttribute('data-tab') === target) {
-                            links[j].classList.add('nav-tab-active');
-                        }
-                    }
-                };
-                if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', applyInitialTab);
-                } else {
-                    applyInitialTab();
-                }
-            }
+    <?php
+    // Opens the tab named in the URL hash (#settings, #log, ...) before the page is shown
+    wp_print_inline_script_tag( <<<'JS'
+(function() {
+    var hash = window.location.hash;
+    if (!hash) return;
+    var clean = hash.replace(/^#/, '').toLowerCase().trim();
+    var map = {
+        'overview': 'tab-dashboard', 'dashboard': 'tab-dashboard',
+        'tab-overview': 'tab-dashboard', 'tab-dashboard': 'tab-dashboard',
+        'log': 'tab-logs', 'logs': 'tab-logs',
+        'tab-log': 'tab-logs', 'tab-logs': 'tab-logs',
+        'quarantine': 'tab-quarantine', 'tab-quarantine': 'tab-quarantine',
+        'settings': 'tab-settings', 'setting': 'tab-settings',
+        'tab-settings': 'tab-settings', 'tab-setting': 'tab-settings',
+        'license': 'tab-license', 'licence': 'tab-license',
+        'tab-license': 'tab-license', 'tab-licence': 'tab-license'
+    };
+    var target = map[clean] || (clean.indexOf('tab-') === 0 ? clean : 'tab-' + clean);
+    var applyInitialTab = function() {
+        var links = document.querySelectorAll('.metzler-webshield-tab-link');
+        var valid = false;
+        for (var k = 0; k < links.length; k++) {
+            if (links[k].getAttribute('data-tab') === target) valid = true;
         }
-    })();
-    </script>
+        var targetEl = document.getElementById(target);
+        if (!valid || !targetEl) return;
+
+        var contents = document.querySelectorAll('.metzler-webshield-tab-content');
+        for (var i = 0; i < contents.length; i++) {
+            contents[i].style.display = 'none';
+        }
+        targetEl.style.display = 'block';
+
+        for (var j = 0; j < links.length; j++) {
+            links[j].classList.toggle('nav-tab-active', links[j].getAttribute('data-tab') === target);
+        }
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', applyInitialTab);
+    } else {
+        applyInitialTab();
+    }
+})();
+JS
+    );
+    ?>
     
     <div id="tab-dashboard" class="metzler-webshield-tab-content" style="display:<?php echo $metzler_webshield_current_tab === 'tab-dashboard' ? 'block' : 'none'; ?>;">
 
@@ -257,99 +260,20 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                             <?php echo esc_html__("Blocked attacks across the global network in the last 24 hours.", "metzler-webshield"); ?>
                         </p>
                         
-                        <div style="height: 250px; width: 100%;">
-                            <canvas id="metzlerGlobalAttacksChart"></canvas>
-                        </div>
-                        <div id="metzler-chart-loader" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">
-                            <span class="spinner is-active" style="float: none; margin: 0;"></span>
-                        </div>
-                        
-                        <?php
-                        // Server-side Fetch to protect admin privacy (no direct browser calls to external APIs)
-                        $metzler_webshield_global_stats_json = get_transient('metzler_webshield_global_stats');
-                        if ( false === $metzler_webshield_global_stats_json ) {
-                            $metzler_webshield_api_response = wp_remote_get(METZLER_WEBSHIELD_API_URL . '/stats/attacks-24h', array('timeout' => 3));
-                            if ( ! is_wp_error( $metzler_webshield_api_response ) && wp_remote_retrieve_response_code( $metzler_webshield_api_response ) === 200 ) {
-                                // Safely decode and re-encode to ensure it's valid JSON and harmless
-                                $metzler_webshield_decoded = json_decode( wp_remote_retrieve_body( $metzler_webshield_api_response ), true );
-                                $metzler_webshield_global_stats_json = wp_json_encode( $metzler_webshield_decoded ?: array('labels' => array(), 'data' => array()) );
-                                set_transient('metzler_webshield_global_stats', $metzler_webshield_global_stats_json, 5 * MINUTE_IN_SECONDS);
-                            } else {
-                                // Fallback empty data if API is down
-                                $metzler_webshield_global_stats_json = wp_json_encode(array('labels' => array(), 'data' => array()));
-                            }
-                        }
-                        ?>
-                        
-                        <!-- Render chart -->
-                        <script>
-                            document.addEventListener('DOMContentLoaded', function() {
-                                document.getElementById('metzler-chart-loader').style.display = 'none';
-                                
-                                const data = <?php echo $metzler_webshield_global_stats_json; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>;
-                                
-                                if (!data.labels || data.labels.length === 0) {
-                                    document.getElementById('metzler-chart-loader').style.display = 'block';
-                                    document.getElementById('metzler-chart-loader').innerHTML = '<?php echo esc_js(__("Could not load statistics.", "metzler-webshield")); ?>';
-                                    return;
-                                }
-                                
-                                // Convert API UTC timestamps to the admin's local browser timezone
-                                let displayLabels = data.labels;
-                                if (data.timestamps && data.timestamps.length > 0) {
-                                    displayLabels = data.timestamps.map(ts => {
-                                        const date = new Date(ts);
-                                        // Format as HH:00 in local timezone
-                                        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                    });
-                                }
-
-                                const ctx = document.getElementById('metzlerGlobalAttacksChart').getContext('2d');
-                                new Chart(ctx, {
-                                    type: 'line',
-                                    data: {
-                                        labels: displayLabels,
-                                        datasets: [{
-                                            label: '<?php echo esc_js(__("Blocked Attacks", "metzler-webshield")); ?>',
-                                            data: data.data,
-                                            backgroundColor: 'rgba(0, 163, 42, 0.1)',
-                                            borderColor: 'rgba(0, 163, 42, 1)',
-                                            borderWidth: 2,
-                                            pointRadius: 2,
-                                            pointBackgroundColor: 'rgba(0, 163, 42, 1)',
-                                            fill: true,
-                                            tension: 0.3
-                                        }]
-                                    },
-                                    options: {
-                                        responsive: true,
-                                        maintainAspectRatio: false,
-                                        plugins: {
-                                            legend: {
-                                                display: false
-                                            },
-                                            tooltip: {
-                                                mode: 'index',
-                                                intersect: false,
-                                            }
-                                        },
-                                        scales: {
-                                            y: {
-                                                beginAtZero: true,
-                                                ticks: {
-                                                    precision: 0
-                                                }
-                                            },
-                                            x: {
-                                                grid: {
-                                                    display: false
-                                                }
-                                            }
-                                        }
-                                    }
-                                });
-                            });
-                        </script>
+                        <?php if ( $is_connected ) : ?>
+                            <div style="height: 250px; width: 100%;">
+                                <canvas id="metzlerGlobalAttacksChart"></canvas>
+                            </div>
+                            <div id="metzler-chart-loader" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">
+                                <span class="spinner is-active" style="float: none; margin: 0;"></span>
+                            </div>
+                            <?php wp_add_inline_script( 'metzler-webshield-admin', 'var metzler_webshield_global_stats = ' . wp_json_encode( Metzler_Webshield_Admin::global_attack_stats() ) . ';', 'before' ); ?>
+                        <?php else : ?>
+                            <p>
+                                <?php echo esc_html__( 'The statistics come from the Threat Intelligence Cloud and are only loaded once this site is connected.', 'metzler-webshield' ); ?>
+                                <a href="<?php echo esc_url( admin_url( 'admin.php?page=metzler-webshield&tab=license' ) ); ?>"><?php echo esc_html__( 'Connect in the Threat Cloud tab', 'metzler-webshield' ); ?> &rarr;</a>
+                            </p>
+                        <?php endif; ?>
                     </div>
                 </div>
 

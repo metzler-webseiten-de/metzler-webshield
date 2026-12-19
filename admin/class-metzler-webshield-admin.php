@@ -21,7 +21,7 @@ class Metzler_Webshield_Admin {
         add_action( 'wp_ajax_metzler_webshield_dismiss_threat_notice', array( $this, 'ajax_dismiss_threat_notice' ) );
 
         // 3. Admin sidebar menu icon sizing
-        add_action( 'admin_head', array( $this, 'enqueue_admin_menu_styles' ) );
+        add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_menu_styles' ) );
 
         // 4. "Trust this IP" on a blocked request in the dashboard widget
         add_action( 'admin_post_metzler_webshield_trust_ip', array( $this, 'handle_trust_ip' ) );
@@ -56,19 +56,50 @@ class Metzler_Webshield_Admin {
         return (bool) apply_filters( 'metzler_webshield_is_pro', $is_pro );
     }
 
+    /**
+     * Global attack statistics of the last 24 hours for the dashboard chart, cached for 5 minutes.
+     *
+     * Only loaded for connected sites, and without WordPress' default user agent, which names the site's URL.
+     *
+     * @return array{labels: array<int, string>, data: array<int, int>, timestamps?: array<int, string>}
+     */
+    public static function global_attack_stats(): array {
+        $empty = array( 'labels' => array(), 'data' => array() );
+        if ( ! Metzler_Webshield::is_cloud_connected() ) {
+            return $empty;
+        }
+
+        $cached = get_transient( 'metzler_webshield_global_stats' );
+        if ( is_array( $cached ) ) {
+            return $cached;
+        }
+
+        $response = wp_remote_get( METZLER_WEBSHIELD_API_URL . '/stats/attacks-24h', array(
+            'timeout'    => 3,
+            'user-agent' => 'Metzler Webshield/' . METZLER_WEBSHIELD_VERSION,
+        ) );
+        if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+            return $empty;
+        }
+
+        $decoded = json_decode( wp_remote_retrieve_body( $response ), true );
+        $stats = is_array( $decoded ) ? array_merge( $empty, $decoded ) : $empty;
+        set_transient( 'metzler_webshield_global_stats', $stats, 5 * MINUTE_IN_SECONDS );
+
+        return $stats;
+    }
+
     public function enqueue_admin_menu_styles(): void {
-        ?>
-        <style>
-            #adminmenu .toplevel_page_metzler-webshield .wp-menu-image img {
-                width: 20px !important;
-                height: 20px !important;
-                max-width: 20px !important;
-                max-height: 20px !important;
-                padding: 7px 0 0 0 !important;
-                border-radius: 3px;
-            }
-        </style>
-        <?php
+        wp_register_style( 'metzler-webshield-menu', false, array(), METZLER_WEBSHIELD_VERSION );
+        wp_enqueue_style( 'metzler-webshield-menu' );
+        wp_add_inline_style( 'metzler-webshield-menu', '#adminmenu .toplevel_page_metzler-webshield .wp-menu-image img {
+    width: 20px !important;
+    height: 20px !important;
+    max-width: 20px !important;
+    max-height: 20px !important;
+    padding: 7px 0 0 0 !important;
+    border-radius: 3px;
+}' );
     }
 
     public function add_plugin_admin_menu() {
@@ -134,6 +165,8 @@ class Metzler_Webshield_Admin {
                 'diff_title'         => __('Differences to the original', 'metzler-webshield'),
                 'diff_loading'       => __('Downloading the original from WordPress.org...', 'metzler-webshield'),
                 'close'              => __('Close', 'metzler-webshield'),
+                'stats_error'        => __('Could not load statistics.', 'metzler-webshield'),
+                'blocked_attacks'    => __('Blocked Attacks', 'metzler-webshield'),
                 'restore_title'      => __('Restore original?', 'metzler-webshield'),
                 'restore_confirm'    => __('The file is replaced with the original from WordPress.org. The modified version goes to the quarantine, where you can restore it if something stops working.', 'metzler-webshield'),
                 'restoring'          => __('Restoring...', 'metzler-webshield'),
@@ -861,16 +894,16 @@ class Metzler_Webshield_Admin {
                 </a>
             </p>
         </div>
-        <script>
-            jQuery(document).on('click', '.mws-threat-global-notice .notice-dismiss', function() {
-                var nonce = jQuery('.mws-threat-global-notice').data('mws-nonce');
-                jQuery.post(ajaxurl, {
-                    action: 'metzler_webshield_dismiss_threat_notice',
-                    nonce: nonce
-                });
-            });
-        </script>
         <?php
+        // Printed in the footer: admin notices are rendered after the header scripts
+        wp_register_script( 'metzler-webshield-threat-notice', false, array( 'jquery' ), METZLER_WEBSHIELD_VERSION, true );
+        wp_enqueue_script( 'metzler-webshield-threat-notice' );
+        wp_add_inline_script( 'metzler-webshield-threat-notice', "jQuery(document).on('click', '.mws-threat-global-notice .notice-dismiss', function() {
+    jQuery.post(ajaxurl, {
+        action: 'metzler_webshield_dismiss_threat_notice',
+        nonce: jQuery('.mws-threat-global-notice').data('mws-nonce')
+    });
+});" );
     }
 
     /**

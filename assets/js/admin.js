@@ -971,6 +971,60 @@ jQuery(document).ready(function($) {
             });
         });
     });
+    // --- Global attack statistics chart (data only on connected sites, see view-dashboard.php) ---
+    function renderGlobalAttacksChart(data) {
+        var canvas = document.getElementById('metzlerGlobalAttacksChart');
+        var loader = document.getElementById('metzler-chart-loader');
+        if (!canvas || !loader) return;
+
+        if (!data || !data.labels || data.labels.length === 0) {
+            loader.textContent = metzler_webshield_ajax.i18n.stats_error;
+            return;
+        }
+        loader.style.display = 'none';
+
+        // Convert API UTC timestamps to the admin's local browser timezone
+        var displayLabels = data.labels;
+        if (data.timestamps && data.timestamps.length > 0) {
+            displayLabels = data.timestamps.map(function(ts) {
+                return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            });
+        }
+
+        new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: displayLabels,
+                datasets: [{
+                    label: metzler_webshield_ajax.i18n.blocked_attacks,
+                    data: data.data,
+                    backgroundColor: 'rgba(0, 163, 42, 0.1)',
+                    borderColor: 'rgba(0, 163, 42, 1)',
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    pointBackgroundColor: 'rgba(0, 163, 42, 1)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { mode: 'index', intersect: false }
+                },
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0 } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+    if (typeof window.metzler_webshield_global_stats !== 'undefined') {
+        renderGlobalAttacksChart(window.metzler_webshield_global_stats);
+    }
+
     // Initial Load handled via PHP SSR for better performance
 });
 

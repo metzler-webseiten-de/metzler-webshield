@@ -1,5 +1,5 @@
 # Data files plugins write behind a .php extension, none of them may be reported
-# sample (in samples/inert) | target path in the WordPress root | planted before the FIM baseline (changed afterwards) or after it (new)
+# sample (in samples/inert) | target path in the WordPress root | planted before the FIM baseline (changed afterwards), after it (new), or static (before, never changed)
 nfwlog-snapshot.php.txt | wp-content/nfwlog/cache/nfilecheck_snapshot.php | before
 nfwlog-backup.php.txt | wp-content/nfwlog/cache/backup_1792468001_6ad6e421c37d84.50958588.php | after
 wflogs-config.php.txt | wp-content/wflogs/config-synced.php | before
@@ -9,3 +9,6 @@ silent-index.php.txt | wp-content/uploads/wp-staging/index.php | before
 deny-web.config.txt | wp-content/uploads/wp-staging/web.config | before
 silent-index.php.txt | wp-content/uploads/wp-staging/tmp/downloads/index.php | after
 deny-web.config.txt | wp-content/uploads/wp-staging/tmp/downloads/web.config | after
+# Code of commercial themes and bundled libraries that looks like a backdoor at first sight
+upload-handler.php.txt | wp-content/themes/mw-e2e-upload/Portability.php | static
+php-cs-symfony.txt | wp-content/plugins/mw-e2e-vendor/.php_cs | static

@@ -196,8 +196,9 @@ class Metzler_Webshield_Scanner_Files {
                             foreach ( $malware_patterns as $rule_id => $rule ) {
                                 if ( $is_wporg && in_array( $rule_id, self::HEURISTIC_RULES, true ) ) continue;
                                 if ( isset( $rule[2] ) && ! preg_match( '/' . $rule[2] . '/', $content ) ) continue;
+                                $searched = $rule_id === 'dyn-exec-input' ? self::without_upload_handler_calls( $content ) : $content;
                                 // Firewall logs record attack payloads behind an exit guard, where they never run
-                                if ( preg_match('/' . $rule[0] . '/is', $content) && ! self::is_inert_php($full_path) ) {
+                                if ( preg_match('/' . $rule[0] . '/is', $searched) && ! self::is_inert_php($full_path) ) {
                                     $threat_found = true;
                                     $threat_rule = $rule_id;
                                     $threat_reason = __('Malware signature found:', 'metzler-webshield') . ' ' . $rule[1];
@@ -311,9 +312,21 @@ class Metzler_Webshield_Scanner_Files {
         }
         if ( in_array( $basename, array( '.php_cs', '.php_cs.dist' ), true ) ) {
             $config = (string) @file_get_contents( $path, false, null, 0, 64 * 1024 ); // phpcs:ignore
-            return ! preg_match( '/\bPhpCsFixer\\\\(?:Config|Finder)\b/', $config ) || preg_match( '/\$_(?:POST|GET|REQUEST|COOKIE|SERVER)\b|\b(?:eval|assert|system|exec|shell_exec|passthru|popen|proc_open|unlink|file_put_contents|fwrite|curl_exec)\s*\(/i', $config );
+            // Releases before 2.0 used the namespace Symfony\CS
+            return ! preg_match( '/\b(?:PhpCsFixer|Symfony\\\\CS)\\\\(?:Config|Finder)\b/', $config ) || preg_match( '/\$_(?:POST|GET|REQUEST|COOKIE|SERVER)\b|\b(?:eval|assert|system|exec|shell_exec|passthru|popen|proc_open|unlink|file_put_contents|fwrite|curl_exec)\s*\(/i', $config );
         }
         return true;
+    }
+
+    /**
+     * The import of Elegant Themes' Divi, Extra and Bloom picks between wp_handle_upload() and wp_handle_sideload():
+     *     $handle_file = "wp_handle_{$file_context}"; $upload = $handle_file( $_FILES['file'], ...
+     * The fixed prefix right before the call rules out any other kind of function. Only these calls are
+     * taken out, everything else in the file is still searched.
+     */
+    private static function without_upload_handler_calls( string $content ): string {
+        $cleaned = preg_replace( '/(\$\w+)\s*=\s*"wp_handle_\{\$\w+\}"\s*;\s*(?:\$\w+\s*=\s*)?\1\s*\(\s*\$_FILES\b/', '', $content );
+        return is_string( $cleaned ) ? $cleaned : $content;
     }
 
     /**

@@ -1,0 +1,12 @@
+<?php
+function mw_e2e_import( $file_context ) {
+	if ( ! in_array( $file_context, array( 'upload', 'sideload' ) ) ) {
+		$file_context = 'upload';
+	}
+
+	$handle_file = "wp_handle_{$file_context}";
+	$upload      = $handle_file( $_FILES['file'], array(
+		'test_form' => false,
+	) );
+	return $upload;
+}

@@ -64,16 +64,16 @@ scan() {
     wp eval 'Metzler_Webshield_Queue::cron_start_scan();'
 }
 
-# Plugin data files from inert.txt: those marked "before" exist when the FIM baseline is built
+# Plugin data files from inert.txt: those marked "before" and "static" exist when the FIM baseline is built
 plant_inert() {
     while IFS="|" read -r sample target when; do
         # A Windows checkout (core.autocrlf) ends every line with CR
         sample="${sample// /}"; target="${target// /}"; when="${when// /}"; when="${when//$'\r'/}"
         [[ -z "$sample" || "$sample" == \#* ]] && continue
-        if [[ "$1" == "$when" ]]; then
+        if [[ "$1" == "$when" || ( "$1" == "before" && "$when" == "static" ) ]]; then
             mkdir -p "$(dirname "$target")"
             cp "$E2E/samples/inert/$sample" "$target"
-        elif [[ "$1" == "after" ]]; then
+        elif [[ "$1" == "after" && "$when" != "static" ]]; then
             printf '\n' >> "$target" # Logs and caches are rewritten all the time
         fi
     done < "$E2E/inert.txt"

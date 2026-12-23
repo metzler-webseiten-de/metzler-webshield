@@ -294,6 +294,36 @@ class Metzler_Webshield_Vulnerabilities {
     }
 
     /**
+     * Newer version WordPress offers for a plugin or theme, also from the updater of a paid one; empty if none.
+     */
+    private static function available_update( array $report ): string {
+        if ( ! in_array( $report['type'], array( 'plugin', 'theme' ), true ) ) {
+            return '';
+        }
+        $updates = get_site_transient( 'plugin' === $report['type'] ? 'update_plugins' : 'update_themes' );
+        $offers = is_object( $updates ) && isset( $updates->response ) ? (array) $updates->response : array();
+        foreach ( $offers as $item => $offer ) {
+            $slug = 'plugin' === $report['type'] ? self::plugin_slug( (string) $item ) : strtolower( (string) $item );
+            $version = (string) ( ( (array) $offer )['new_version'] ?? '' );
+            if ( $slug === $report['slug'] && '' !== $version && version_compare( $version, $report['version'], '>' ) ) {
+                return $version;
+            }
+        }
+        return '';
+    }
+
+    private static function is_active( array $report ): bool {
+        return ! isset( $report['active'] ) || ! empty( $report['active'] );
+    }
+
+    /**
+     * High or critical, and in use. Everything else is shown as a warning, not as an error.
+     */
+    private static function is_serious( array $report ): bool {
+        return self::is_active( $report ) && ( self::SEVERITY_ORDER[ $report['highest_severity'] ] ?? 0 ) >= self::SEVERITY_ORDER['HIGH'];
+    }
+
+    /**
      * One sentence: how many vulnerabilities, how severe, and what to do.
      */
     public static function summary( array $report ): string {
@@ -310,10 +340,19 @@ class Metzler_Webshield_Vulnerabilities {
         if ( $report['fix_available'] && ! empty( $report['fixed_in'] ) ) {
             /* translators: %s: version that fixes the vulnerabilities */
             $text .= ' ' . sprintf( __( 'Fixed in version %s. Please update.', 'metzler-webshield' ), $report['fixed_in'] );
+        } elseif ( '' !== self::available_update( $report ) ) {
+            /* translators: %s: version WordPress offers as an update */
+            $text .= ' ' . sprintf( __( 'Version %s is available, please update. The database does not confirm yet that it fixes the vulnerability.', 'metzler-webshield' ), self::available_update( $report ) );
+        } elseif ( 'plugin' === $report['type'] && self::is_serious( $report ) ) {
+            $text .= ' ' . __( 'The database does not list a fixed version yet. Check the CVE details; if they apply to your version, deactivate the plugin until an update is released.', 'metzler-webshield' );
         } else {
-            $text .= ' ' . ( 'plugin' === $report['type']
-                ? __( 'No fixed version is available yet. Deactivate the plugin until the developer releases an update.', 'metzler-webshield' )
-                : __( 'No fixed version is available yet.', 'metzler-webshield' ) );
+            $text .= ' ' . __( 'The database does not list a fixed version yet.', 'metzler-webshield' );
+        }
+
+        if ( ! self::is_active( $report ) ) {
+            $text .= ' ' . ( 'theme' === $report['type']
+                ? __( 'The theme is not active, so the risk is lower.', 'metzler-webshield' )
+                : __( 'The plugin is not active, so the risk is lower.', 'metzler-webshield' ) );
         }
 
         return $text;
@@ -355,7 +394,7 @@ class Metzler_Webshield_Vulnerabilities {
         ?>
         <tr class="plugin-update-tr<?php echo esc_attr( $active ); ?> mws-vuln-tr">
             <td colspan="<?php echo esc_attr( (string) $columns ); ?>" class="plugin-update colspanchange">
-                <div class="notice inline notice-error notice-alt">
+                <div class="notice inline <?php echo self::is_serious( $report ) ? 'notice-error' : 'notice-warning'; ?> notice-alt">
                     <p>
                         <strong><?php esc_html_e( 'Security:', 'metzler-webshield' ); ?></strong>
                         <?php echo esc_html( self::summary( $report ) ); ?>
@@ -463,12 +502,12 @@ class Metzler_Webshield_Vulnerabilities {
     }
 
     // ---------------------------------------------------------------------
-    // Dashboard notice (high and critical only, until something new turns up)
+    // Dashboard notice (high and critical in active components only, until something new turns up)
     // ---------------------------------------------------------------------
 
     private static function serious(): array {
         return array_filter( self::vulnerable(), function ( $report ) {
-            return ( self::SEVERITY_ORDER[ $report['highest_severity'] ] ?? 0 ) >= self::SEVERITY_ORDER['HIGH'];
+            return self::is_serious( $report );
         } );
     }
 
@@ -549,13 +588,13 @@ class Metzler_Webshield_Vulnerabilities {
         foreach ( $vulnerable as $report ) {
             $name = $report['name'] !== '' ? $report['name'] : $report['slug'];
             $button = '';
-            if ( 'plugin' === $report['type'] && $report['fix_available'] ) {
+            if ( 'plugin' === $report['type'] && ( $report['fix_available'] || '' !== self::available_update( $report ) ) ) {
                 $file = self::plugin_file( $report['slug'] );
                 if ( '' !== $file ) {
                     $button = ' <button class="button button-small metzler-webshield-update-btn" data-update-type="plugin" data-update-item="' . esc_attr( $file ) . '">' . esc_html__( 'Update Plugin', 'metzler-webshield' ) . '</button>';
                 }
             }
-            $severity = ( self::SEVERITY_ORDER[ $report['highest_severity'] ] ?? 0 ) >= self::SEVERITY_ORDER['HIGH'] ? 'error' : 'warning';
+            $severity = self::is_serious( $report ) ? 'error' : 'warning';
             /* translators: 1: plugin, theme or core name, 2: summary sentence */
             Metzler_Webshield_Logger::log( sprintf( __( 'Vulnerable: %1$s. %2$s', 'metzler-webshield' ), esc_html( $name ), esc_html( self::summary( $report ) ) ) . $button, 'vulnerabilities', $severity );
         }

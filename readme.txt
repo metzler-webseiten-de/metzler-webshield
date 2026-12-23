@@ -33,7 +33,7 @@ Metzler Webshield is an enterprise-grade security solution for WordPress. It uti
 
 All features of this plugin work locally and without an account. Optionally, you can connect your site to the Metzler Webshield Threat Intelligence Cloud with a free key: the firewall then receives the community cloud rules every hour (published 7 days after the Pro channel), your WordPress core, plugins and themes are checked for known vulnerabilities, and you can choose to share attack telemetry.
 
-*   **Vulnerability Alerts (connected sites, free):** Plugins with publicly known vulnerabilities (CVE) are marked in the plugin list together with the version that fixes them, filterable as "Vulnerable". Core, plugins and themes are reported in Site Health and the Smart Scan; high and critical findings also show a notice on the dashboard.
+*   **Vulnerability Alerts (connected sites, free):** Plugins with publicly known vulnerabilities (CVE) are marked in the plugin list together with the version that fixes them, filterable as "Vulnerable". Core, plugins and themes are reported in Site Health and the Smart Scan; high and critical findings in active plugins and themes also show a notice on the dashboard.
 
 With a Pro subscription (metzler-webshield.de) the cloud rules arrive without delay. Pro is provided entirely by the service; this plugin contains no locked features. This plugin does not contain or download any Pro code.
 
@@ -92,6 +92,8 @@ No. Since Metzler Webshield runs early, it typically blocks bad requests before 
 == Changelog ==
 
 = 2.5.2 =
+* Fixed: False alarms of the malware scan for the import of Divi and Bloom (Portability.php) and for configuration files of old PHP-CS-Fixer versions (.php_cs) that libraries ship, e.g. in WPvivid.
+* Changed: Known vulnerabilities in plugins and themes that are not active are shown as a warning with a note that the risk is lower, and no longer in the dashboard notice. Without a known fixed version, the text recommends the update WordPress offers, and only if there is none it asks you to check the CVE details before you deactivate the plugin.
 * Changed: The "Global Intelligence" chart on the dashboard page is only loaded while the site is connected to the Threat Intelligence Cloud. Without a connection the plugin sends nothing to the Metzler Webshield API. The request no longer carries WordPress' default user agent, which contains the site's address.
 * Fixed: With WP_DEBUG enabled, the pages for rate-limited and blocked visitors printed a notice about translations being loaded too early and were sent with status 200 instead of 429 or 403.
 * Changed: The page for rate-limited visitors uses WordPress' own error page layout.
